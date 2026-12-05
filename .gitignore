@@ -1,3 +1,13 @@
-# Large or superseded model outputs; rerun scripts/01_irt_measurement.R to regenerate
-results/measurement/probit_all.rds
-results/archive_plain_sampler/
+# Ignore everything in the master folder
+*
+
+# Allow folder-one and everything inside it
+!results/
+!results/**
+
+# Allow folder-two and everything inside it
+!scripts/
+!scripts/**
+
+# Keep the .gitignore rule file itself
+!.gitignore
