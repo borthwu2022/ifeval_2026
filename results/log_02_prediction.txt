@@ -1,0 +1,104 @@
+Running outer folds on 3 worker processes
+starting worker pid=23556 on localhost:11331 at 14:40:04.186
+starting worker pid=14024 on localhost:11331 at 14:40:04.184
+starting worker pid=3032 on localhost:11331 at 14:40:04.219
+
+Outer fold 1: 427 training prompts
+
+Outer fold 2: 427 training prompts
+
+Outer fold 3: 427 training prompts
+Dimension selection: mask 1, d = 1
+Dimension selection: mask 1, d = 1
+Dimension selection: mask 1, d = 1
+Dimension selection: mask 1, d = 2
+Dimension selection: mask 1, d = 2
+Dimension selection: mask 1, d = 2
+Dimension selection: mask 1, d = 3
+Dimension selection: mask 1, d = 3
+Dimension selection: mask 1, d = 3
+Dimension selection: mask 1, d = 4
+Dimension selection: mask 1, d = 4
+Dimension selection: mask 1, d = 4
+Dimension selection: mask 1, d = 5
+Dimension selection: mask 1, d = 5
+Dimension selection: mask 1, d = 5
+Dimension selection: mask 1, d = 6
+Dimension selection: mask 1, d = 6
+Dimension selection: mask 1, d = 6
+Gibbs chain 1 / 2, d = 3
+Gibbs chain 1 / 2, d = 5
+Gibbs chain 1 / 2, d = 5
+Gibbs chain 2 / 2, d = 3
+Gibbs chain 2 / 2, d = 5
+Gibbs chain 2 / 2, d = 5
+  Fold 1: fitting M1_rate
+  Fold 3: fitting M1_rate
+  Fold 2: fitting M1_rate
+  Fold 1: fitting M2_skills_additive
+  Fold 3: fitting M2_skills_additive
+  Fold 2: fitting M2_skills_additive
+  Fold 1: fitting M3_skills_interactions
+  Fold 2: fitting M3_skills_interactions
+  Fold 3: fitting M3_skills_interactions
+Outer fold 1 finished
+
+Outer fold 4: 427 training prompts
+Dimension selection: mask 1, d = 1
+Outer fold 2 finished
+
+Outer fold 5: 428 training prompts
+Dimension selection: mask 1, d = 1
+Dimension selection: mask 1, d = 2
+Outer fold 3 finished
+Dimension selection: mask 1, d = 2
+Dimension selection: mask 1, d = 3
+Dimension selection: mask 1, d = 3
+Dimension selection: mask 1, d = 4
+Dimension selection: mask 1, d = 4
+Dimension selection: mask 1, d = 5
+Dimension selection: mask 1, d = 5
+Dimension selection: mask 1, d = 6
+Dimension selection: mask 1, d = 6
+Gibbs chain 1 / 2, d = 5
+Gibbs chain 1 / 2, d = 5
+Gibbs chain 2 / 2, d = 5
+Gibbs chain 2 / 2, d = 5
+  Fold 4: fitting M1_rate
+  Fold 4: fitting M2_skills_additive
+  Fold 5: fitting M1_rate
+  Fold 4: fitting M3_skills_interactions
+  Fold 5: fitting M2_skills_additive
+  Fold 5: fitting M3_skills_interactions
+Outer fold 4 finished
+Outer fold 5 finished
+           specification  log_loss     brier
+1        historical_rate 0.5268322 0.1736988
+2                M1_rate 0.4404948 0.1405187
+3     M2_skills_additive 0.4421278 0.1413257
+4 M3_skills_interactions 0.4006398 0.1246849
+                  policy success_rate n_models_selected gain_vs_best_overall
+1           best_overall    0.9700375                 1          0.000000000
+2        historical_type    0.9662921                10         -0.003745318
+3                M1_rate    0.9700375                 1          0.000000000
+4     M2_skills_additive    0.9700375                 1          0.000000000
+5 M3_skills_interactions    0.9606742                 7         -0.009363296
+6                 oracle    1.0000000                NA          0.029962547
+  ci_lower_vs_best_overall ci_upper_vs_best_overall gain_vs_historical_type
+1               0.00000000              0.000000000             0.003745318
+2              -0.01123596              0.003745318             0.000000000
+3               0.00000000              0.000000000             0.003745318
+4               0.00000000              0.000000000             0.003745318
+5              -0.01872659             -0.001872659            -0.005617978
+6               0.01685393              0.044943820             0.033707865
+  ci_lower_vs_historical_type ci_upper_vs_historical_type
+1                -0.003745318                 0.011235955
+2                 0.000000000                 0.000000000
+3                -0.003745318                 0.011235955
+4                -0.003745318                 0.011235955
+5                -0.016853933                 0.005617978
+6                 0.020552434                 0.050561798
+Warning messages:
+1: package 'ggplot2' was built under R version 4.5.3 
+2: In main_task2() :
+  At least one outer IRT fit needs diagnostic attention. See cv_convergence_summary.csv.

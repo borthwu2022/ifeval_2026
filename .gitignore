@@ -1,0 +1,3 @@
+# Large or superseded model outputs; rerun scripts/01_irt_measurement.R to regenerate
+results/measurement/probit_all.rds
+results/archive_plain_sampler/

@@ -1,0 +1,14 @@
+  n_models n_prompts n_cells n_instruction_types n_families mean_success_rate
+1      122       534   65148                  25          9         0.6193743
+  min_model_success median_model_success max_model_success oracle_success_rate
+1         0.1011236            0.7303371         0.9700375                   1
+  instruction_count n_prompts share_prompts success_rate
+1                 1       305    0.57116105    0.7002419
+2                 2       176    0.32958801    0.5353949
+3                 3        53    0.09925094    0.4328797
+  n_columns_with_intercept rank n_prompts_with_repeated_type
+1                       28   28                           17
+  exact_count_identity
+1                FALSE
+Warning message:
+package 'ggplot2' was built under R version 4.5.3 

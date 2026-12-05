@@ -1,0 +1,47 @@
+starting worker pid=16696 on localhost:11621 at 15:22:46.520
+starting worker pid=14560 on localhost:11621 at 15:22:46.571
+starting worker pid=11548 on localhost:11621 at 15:22:46.602
+starting worker pid=12616 on localhost:11621 at 15:22:46.621
+Dimension selection: mask 1, d = 1
+Dimension selection: mask 1, d = 2
+Dimension selection: mask 1, d = 3
+Dimension selection: mask 1, d = 4
+Dimension selection: mask 1, d = 5
+Dimension selection: mask 1, d = 6
+Selected d = 6
+starting worker pid=21792 on localhost:11621 at 15:24:32.846
+starting worker pid=7016 on localhost:11621 at 15:24:32.860
+starting worker pid=27580 on localhost:11621 at 15:24:32.882
+starting worker pid=11560 on localhost:11621 at 15:24:32.891
+Gibbs chain 1 / 4, d = 6
+Gibbs chain 2 / 4, d = 6
+Gibbs chain 3 / 4, d = 6
+Gibbs chain 4 / 4, d = 6
+                                    group n_parameters max_rhat n_rhat_ge_1.01
+fitted_probabilities fitted_probabilities            9 1.018506              4
+intercepts                     intercepts          534 1.020755             24
+loadings                         loadings         3204 1.033369            293
+log_likelihood             log_likelihood            1 1.004086              0
+scores                             scores          732 1.093801            350
+                     n_rhat_unavailable min_ess_bulk min_ess_tail
+fitted_probabilities                  0    263.10490    555.20297
+intercepts                            0    297.99812    604.99525
+loadings                              0    138.22690    231.42360
+log_likelihood                        0    521.97161    954.93972
+scores                                0     33.49203     80.52338
+                     n_ess_bulk_lt_400 n_ess_tail_lt_400 n_ess_unavailable
+fitted_probabilities                 5                 0                 2
+intercepts                          10                 0                 0
+loadings                           194                 3                 0
+log_likelihood                       0                 0                 0
+scores                             491                87                 0
+                     n_mcse_unavailable max_relative_mcse
+fitted_probabilities                  0        0.05531611
+intercepts                            0        0.05706150
+loadings                              0        0.08556698
+log_likelihood                        0        0.04373227
+scores                                0        0.18543676
+Warning messages:
+1: package 'ggplot2' was built under R version 4.5.3 
+2: In main_task1() :
+  Some convergence diagnostics need attention. Consider more chains and/or draws.

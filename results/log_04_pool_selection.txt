@@ -1,0 +1,120 @@
+Evaluating pool: All LLMs
+Evaluating pool: Random 5
+Evaluating pool: Random 10
+Evaluating pool: Random 20
+Evaluating pool: Excluding top 10
+Evaluating pool: Excluding top 30
+All-LLM pool matches script 02's routing_metrics.csv
+               pool                 policy success_rate gain_vs_best_overall
+1          All LLMs           best_overall        0.970              0.00000
+2          All LLMs        historical_type        0.966             -0.00375
+3          All LLMs                M1_rate        0.970              0.00000
+4          All LLMs     M2_skills_additive        0.970              0.00000
+5          All LLMs M3_skills_interactions        0.961             -0.00936
+6          All LLMs                 oracle        1.000              0.02996
+7          Random 5           best_overall        0.844              0.00000
+8          Random 5        historical_type        0.872              0.02771
+9          Random 5                M1_rate        0.844              0.00000
+10         Random 5     M2_skills_additive        0.841             -0.00329
+11         Random 5 M3_skills_interactions        0.873              0.02818
+12         Random 5                 oracle        0.940              0.09562
+13        Random 10           best_overall        0.883              0.00000
+14        Random 10        historical_type        0.907              0.02398
+15        Random 10                M1_rate        0.883              0.00000
+16        Random 10     M2_skills_additive        0.877             -0.00606
+17        Random 10 M3_skills_interactions        0.908              0.02456
+18        Random 10                 oracle        0.979              0.09550
+19        Random 20           best_overall        0.912              0.00000
+20        Random 20        historical_type        0.928              0.01543
+21        Random 20                M1_rate        0.912              0.00000
+22        Random 20     M2_skills_additive        0.906             -0.00616
+23        Random 20 M3_skills_interactions        0.926              0.01402
+24        Random 20                 oracle        0.994              0.08213
+25 Excluding top 10           best_overall        0.884              0.00000
+26 Excluding top 10        historical_type        0.925              0.04120
+27 Excluding top 10                M1_rate        0.884              0.00000
+28 Excluding top 10     M2_skills_additive        0.820             -0.06367
+29 Excluding top 10 M3_skills_interactions        0.923              0.03933
+30 Excluding top 10                 oracle        1.000              0.11610
+31 Excluding top 30           best_overall        0.790              0.00000
+32 Excluding top 30        historical_type        0.903              0.11236
+33 Excluding top 30                M1_rate        0.790              0.00000
+34 Excluding top 30     M2_skills_additive        0.790              0.00000
+35 Excluding top 30 M3_skills_interactions        0.888              0.09738
+36 Excluding top 30                 oracle        0.996              0.20599
+   ci_lower_vs_best_overall ci_upper_vs_best_overall gain_vs_historical_type
+1                   0.00000                  0.00000                0.003745
+2                  -0.01124                  0.00375                0.000000
+3                   0.00000                  0.00000                0.003745
+4                   0.00000                  0.00000                0.003745
+5                  -0.01873                 -0.00187               -0.005618
+6                   0.01685                  0.04494                0.033708
+7                   0.00000                  0.00000               -0.027706
+8                   0.02373                  0.03177                0.000000
+9                   0.00000                  0.00000               -0.027706
+10                 -0.00519                 -0.00146               -0.030997
+11                  0.02321                  0.03308                0.000473
+12                  0.08660                  0.10427                0.067917
+13                  0.00000                  0.00000               -0.023984
+14                  0.02026                  0.02768                0.000000
+15                  0.00000                  0.00000               -0.023984
+16                 -0.00927                 -0.00300               -0.030047
+17                  0.01933                  0.02964                0.000571
+18                  0.08443                  0.10673                0.071517
+19                  0.00000                  0.00000               -0.015426
+20                  0.01145                  0.01968                0.000000
+21                  0.00000                  0.00000               -0.015426
+22                 -0.00937                 -0.00303               -0.021582
+23                  0.00793                  0.01975               -0.001404
+24                  0.06968                  0.09555                0.066699
+25                  0.00000                  0.00000               -0.041199
+26                  0.01498                  0.06742                0.000000
+27                  0.00000                  0.00000               -0.041199
+28                 -0.10487                 -0.02247               -0.104869
+29                  0.00749                  0.07116               -0.001873
+30                  0.08989                  0.14232                0.074906
+31                  0.00000                  0.00000               -0.112360
+32                  0.07865                  0.14419                0.000000
+33                  0.00000                  0.00000               -0.112360
+34                 -0.04307                  0.04494               -0.112360
+35                  0.06367                  0.13109               -0.014981
+36                  0.17416                  0.23970                0.093633
+   ci_lower_vs_historical_type ci_upper_vs_historical_type
+1                     -0.00375                     0.01124
+2                      0.00000                     0.00000
+3                     -0.00375                     0.01124
+4                     -0.00375                     0.01124
+5                     -0.01685                     0.00375
+6                      0.01873                     0.05056
+7                     -0.03177                    -0.02373
+8                      0.00000                     0.00000
+9                     -0.03177                    -0.02373
+10                    -0.03640                    -0.02571
+11                    -0.00185                     0.00283
+12                     0.06041                     0.07537
+13                    -0.02768                    -0.02026
+14                     0.00000                     0.00000
+15                    -0.02768                    -0.02026
+16                    -0.03523                    -0.02495
+17                    -0.00311                     0.00414
+18                     0.06206                     0.08155
+19                    -0.01968                    -0.01145
+20                     0.00000                     0.00000
+21                    -0.01968                    -0.01145
+22                    -0.02676                    -0.01698
+23                    -0.00679                     0.00423
+24                     0.05575                     0.07880
+25                    -0.06742                    -0.01498
+26                     0.00000                     0.00000
+27                    -0.06742                    -0.01498
+28                    -0.14045                    -0.06929
+29                    -0.02809                     0.02622
+30                     0.05243                     0.09925
+31                    -0.14419                    -0.07865
+32                     0.00000                     0.00000
+33                    -0.14419                    -0.07865
+34                    -0.14794                    -0.07678
+35                    -0.03745                     0.00749
+36                     0.06929                     0.11798
+Warning message:
+package 'ggplot2' was built under R version 4.5.3 

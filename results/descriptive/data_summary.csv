@@ -1,0 +1,2 @@
+"n_models","n_prompts","n_cells","n_instruction_types","n_families","mean_success_rate","min_model_success","median_model_success","max_model_success","oracle_success_rate"
+122,534,65148,25,9,0.619374347639222,0.101123595505618,0.730337078651685,0.970037453183521,1
