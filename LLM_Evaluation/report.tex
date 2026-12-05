@@ -1,0 +1,431 @@
+\documentclass[american,12pt]{article}
+
+% Encoding & Fonts
+\usepackage[T1]{fontenc}
+\usepackage{mathpazo}
+\usepackage{babel}
+\usepackage{csquotes}
+
+% Page Layout & Spacing
+\usepackage[letterpaper,margin=2.54cm,verbose]{geometry}
+\usepackage{setspace}
+\usepackage{pdflscape}
+\pagestyle{plain}
+
+% Title & Author Formatting
+\usepackage[affil-it]{authblk}
+\makeatletter
+\@ifundefined{date}{}{\date{}}
+\makeatother
+
+% Structure, Appendices & Epigraphs
+\usepackage{titletoc}
+\usepackage[page,header]{appendix}
+\usepackage{epigraph}
+\setlength\epigraphwidth{.8\textwidth}
+\setlength\epigraphrule{0pt}
+
+\doublespacing
+
+% Math
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{bbm}
+
+% Graphics, TikZ & Floats
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+\usepackage{standalone}
+\usepackage{import}
+\usepackage{float}
+\usepackage{adjustbox}
+\usepackage{rotating}
+\usepackage{framed}
+\usepackage{chronosys}
+\usepackage{tikz}
+\usepackage{tikz-qtree,tikz-qtree-compat}
+\usetikzlibrary{arrows,shapes.multipart}
+
+% Tables & Captions
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{makecell}
+\usepackage{longtable}
+\usepackage{hhline}
+\usepackage[flushleft]{threeparttable}
+\usepackage[format=hang]{caption}
+\captionsetup{margin=10pt,font=large,justification=justified}
+\usepackage{subcaption}
+\renewcommand{\thesubfigure}{\Alph{subfigure}}
+
+% Colors & Links
+\usepackage[table]{xcolor}
+\definecolor{Crimson}{RGB}{220, 20, 60}
+\definecolor{Maroon}{RGB}{195, 33, 72}
+\newcommand{\RowColor}{\rowcolor{cyan!30}}
+
+\usepackage{hyperref}
+\hypersetup{
+  colorlinks=true,
+  citecolor=cyan,
+  urlcolor=cyan,
+  linkcolor=cyan
+}
+
+% Bibliography
+\usepackage[authordate, backend=biber, doi=false, eprint=false, isbn=false, uniquename=false]{biblatex-chicago}
+\addbibresource{reference.bib}
+% 3. Add Authors and map them to Affiliations
+\author[1]{Bort Wu\thanks{Corresponding author: \texttt{bort@wustl.edu}}}
+\author[2]{Gavin Yang}
+\author[2]{Ben Hyde}
+\author[3]{Evan Froehlich}
+
+% 4. Define Institutional Affiliations
+\affil[1]{Department of Political Science, Washington University in St. Louis}
+\affil[2]{Olin School of Business, Washington University in St. Louis}
+\affil[3]{Department of Statistics and Data Science, Washington University in St. Louis}
+
+\title{\textbf{Benchmarking LLM Performances}}
+\date{\today} % Leave empty to hide the automatic date
+
+\begin{document}
+
+\maketitle
+
+% Reset footnote counter for the rest of the paper
+\setcounter{footnote}{0}
+\renewcommand{\thefootnote}{\arabic{footnote}}
+
+\begin{abstract}
+Choosing a large language model (LLM) for a particular task requires knowing how the instruction-following performance of models differs across types of instructions. Using prompt-level evaluation results for 122 LLM entries on the 534 prompts of the IFEval benchmark, we fit a Bayesian multidimensional probit model to recover latent performance dimensions, and we use the resulting scores in cross-validated ridge logistic regressions to predict success on unseen prompts. Several latent dimensions are associated with specific instruction families, such as case changes, language, and start--end constraints. Allowing the latent scores to interact with instruction types reduces out-of-sample log loss by 9\% relative to a model based on aggregate success rates, whereas the scores alone do not improve predictions. Among all benchmarked LLMs, no selection rule improves on the single strongest model, which passes 97\% of the prompts. Within restricted candidate pools, however, task-aware selection raises realized success by 1.4 to 2.8 percentage points in random pools of 5 to 20 LLMs and by 10 to 11 points when the 30 strongest LLMs are excluded, with gains concentrated in the instruction families on which LLMs disagree most. A simple rule based on historical success by instruction type performs as well as the latent-variable model.
+
+\end{abstract}
+
+\section*{Problem Statement}
+The tremendous AI boom in recent years has ushered in a new era with a widening range of large language models (LLMs) that possess extraordinary capabilities of natural language processing and complex reasoning. However, due to a lack of sufficient knowledge about instruction-following performance of these models across different types of tasks, most non-technical users may struggle with choosing the model that is best suited to their specific tasks. Recent research identifies several factors that influence LLM performance: \textcite{dong-etal-2026-revisiting} introduced IFEval++, showing that certain nuances in prompting could negatively affect performance by up to $61.8\%$. \textcite{harada-etal-2025-instructions} demonstrated that performance consistently declines as the number of instructions increases.\par
+
+Building on this burgeoning area of research, this paper aims to investigate whether LLMs exhibit distinct patterns of strengths and weaknesses across instruction categories and how those patterns can help us optimize model selection for different types of instruction-following tasks.\par
+
+
+\section*{Data Description}
+We use a stylized version of data on prompt-level evaluation results from OpenEval \parencite{jiang2026item} for the Instruction-Following Evaluation (IFEval) benchmark \parencite{Zhou2023}. Our data consist of a binary performance evaluation matrix for 122 LLM entries evaluated on 534 prompts, where each matrix entry is a binary indicator $Y_{ij}$. $Y_{ij}=1$ if LLM $i$ has followed every verifiable instruction associated with prompt $j$, while $Y_{ij}=0$ otherwise. This gives us a total of 65,148 binary observations. Each row represents a benchmarked LLM entry, which may correspond to a model version or configuration rather than an independent model family. The binary matrix records one outcome per model--prompt pair but does not itself identify the underlying number of generations. \par
+Each prompt contains between one and three instructions drawn from 25 instruction types, which can be grouped into nine families. The instruction metadata identify all instruction types associated with each prompt, including prompts with multiple requirements. Of the 534 prompts, 305 contain one instruction, 176 contain two, and 53 contain three. \par
+
+\section*{Methodology}
+
+We evaluate instruction-following performance via two steps: measurement and prediction. For measurement, we attempt to recover a small number of latent dimensions from the binary performance matrix to proxy for LLMs' different latent capabilities. Drawing on the Bayesian item-response theory (IRT) literature \parencite{albert1993bayesian,beguin2001mcmc}, we fit a multidimensional probit model to obtain continuous scores for latent performance dimensions. For prediction, we use ridge logistic regression with cross-validation at the prompt level to examine whether these scores can improve predictions for previously unseen prompts. Finally, we evaluate whether the resulting predictions can inform task-specific model selection, both among all benchmarked LLMs and within smaller pools of candidate LLMs.
+
+\subsection*{Measurement}
+
+An aggregate success rate is a useful measure of overall instruction-following performance, but it may obscure differences in LLMs' strengths and weaknesses across instruction types. We therefore assume that the observed outcomes depend on a small number of latent performance dimensions whose relevance may vary across prompts.
+
+Let $Y\in\{0,1\}^{N\times J}$ contain strict instruction-following outcomes for $N=122$ LLMs and $J=534$ prompts. We specify a multidimensional probit model as follows:
+\begin{equation}
+\begin{aligned}
+Y_{ij}&=\mathbf{1}\{Z_{ij}>0\},\\
+Z_{ij}&=a_j+\boldsymbol\lambda_j^{\mathsf T}\mathbf f_i+\varepsilon_{ij},
+\qquad \varepsilon_{ij}\stackrel{\mathrm{iid}}{\sim}N(0,1).
+\end{aligned}
+\label{eq:probit}
+\end{equation}
+Here, $Z_{ij}$ is an unobserved Gaussian utility representing the propensity of LLM $i$ to pass prompt $j$. Let $\eta_{ij}=a_j+\boldsymbol\lambda_j^{\mathsf T}\mathbf f_i$. The conditional probability of success is
+\begin{equation}
+p_{ij}=\Pr(Y_{ij}=1\mid a_j,\boldsymbol\lambda_j,\mathbf f_i)
+=\Phi(\eta_{ij}),
+\label{eq:probit-prob}
+\end{equation}
+where $\Phi$ is the standard normal cumulative distribution function.
+
+We assume that there are $d$ latent dimensions. The vector $\mathbf f_i\in\mathbb R^d$ is the latent performance profile of LLM $i$; $a_j$ is the baseline success propensity for prompt $j$ when the latent scores are zero; and $\boldsymbol\lambda_j\in\mathbb R^d$ measures how success on prompt $j$ is associated with each latent dimension. Holding the latent component constant, a larger $a_j$ corresponds to a higher probability of success.
+
+Conditional on the latent scores and prompt parameters, instruction-following outcomes are independent. Integrating over the latent score distribution, however, induces dependence across prompts: prompts with similar loading vectors tend to be passed by similar sets of LLMs (Appendix~\ref{app:likelihood}). The latent dimensions thus summarize systematic patterns of success and failure across the response matrix; they do not necessarily correspond to uniquely identifiable skills.
+
+We impose independent Gaussian priors:
+\begin{equation}
+\mathbf f_i\sim N_d(\mathbf 0,I_d),\qquad
+\mathbf b_j=
+\begin{pmatrix}a_j\\\boldsymbol\lambda_j\end{pmatrix}
+\sim N_{d+1}(\mathbf 0,4I_{d+1}).
+\label{eq:priors}
+\end{equation}
+The standard normal prior establishes the scale of the latent scores. The prior variance of 4 (standard deviation of 2) for the prompt parameters permits substantial heterogeneity on the probit scale while regularizing extreme estimates. Both priors are isotropic in the latent dimensions and facilitate conjugate Gaussian updates. The variance of 4 is a pragmatic modeling choice rather than an estimated quantity.
+
+\paragraph{Gibbs Sampling}
+The observed-response probit likelihood is not conjugate to the Gaussian priors. Following \textcite{albert1993bayesian}, we augment the observed binary outcomes with latent Gaussian utilities and use a Gibbs sampler to estimate the posterior distribution. Conditional on the observed outcome, $Z_{ij}$ follows a normal distribution with mean $\eta_{ij}$ and variance 1, truncated to $(0,\infty)$ if $Y_{ij}=1$, and to $(-\infty,0]$ otherwise. Once these utilities have been sampled, the prompt parameters and latent scores can be updated through two conjugate Gaussian regressions.
+
+Specifically, consider the Gaussian regression $\mathbf u=X\mathbf b+\mathbf e$, with $\mathbf e\sim N(\mathbf 0,I)$ and prior $\mathbf b\sim N(\mathbf 0,\tau^{-1}I)$. The posterior is
+\begin{equation}
+\mathbf b\mid\mathbf u,X\sim N(\mathbf m,H^{-1}),
+\qquad H=X^{\mathsf T}X+\tau I,
+\quad \mathbf m=H^{-1}X^{\mathsf T}\mathbf u.
+\label{eq:gaussian-update}
+\end{equation}
+Here, $H$ combines the information from the data with the prior precision. This identity allows us to sample both sets of parameters directly from their full conditional distributions rather than use a Metropolis--Hastings step.
+
+Each iteration of the Gibbs sampler consists of four steps:
+\begin{enumerate}
+    \item Draw the latent utilities $Z_{ij}$ conditional on the observed outcomes and current values of the prompt parameters and latent scores.
+    \item Draw the intercept and loadings for each prompt by regressing its utilities on the current latent scores, using prior precision $\tau=1/4$.
+    \item Rescale the utilities, intercept, and loadings of each prompt by a common positive factor $g_j$ drawn from its exact conditional distribution.
+    \item Draw the latent scores for each LLM by regressing its utilities, net of the prompt intercepts, on the updated prompt loadings, using prior precision $\tau=1$.
+\end{enumerate}
+Step 3 is a parameter-expanded data augmentation move \parencite{liu1999parameter,liu2000generalised,vandyk2001art}. In the basic sampler of \textcite{albert1993bayesian}, the unit variance of the utilities ties the scale of each prompt's parameters to its utilities, so the parameters can move only slowly across iterations. Multiplying a prompt's utilities and parameters by the same factor changes neither the sign of any utility nor the posterior distribution, but it allows the sampler to take larger steps in the scale of the prompt parameters. In preliminary runs on the full data, this step increased the effective sample size of the linear predictors $\eta_{ij}$ by a factor of about 1.7 at the median and about 3 at the 10th percentile.
+
+We average the success probabilities in Equation~\eqref{eq:probit-prob} over retained posterior draws to obtain posterior predictive probabilities. The full likelihood, derivation of Equation~\eqref{eq:gaussian-update}, conditional distributions, the rescaling step, and Cholesky-based implementation are presented in Appendices~\ref{app:likelihood} and~\ref{app:gibbs}.
+
+\paragraph{Convergence and Interpretation}
+Since the factor scores and loadings can be jointly rotated without changing the fitted probabilities, we align posterior draws by orthogonal Procrustes transformations before averaging them. The location of the latent space is also identified only weakly by the prior, so before aligning each retained draw we center its scores and absorb the shift into the prompt intercepts, which leaves the fitted probabilities unchanged. The full-data model uses four independently initialized chains of 5,000 iterations; we discard the first 1,000 and retain every tenth subsequent draw. Following \textcite{vehtari2021rank}, we assess convergence using the rank-normalized split and folded $\widehat R$, supplemented by bulk and tail effective sample sizes (ESS), Monte Carlo standard errors (MCSE), and trace plots. We examine these diagnostics for the aligned latent scores and loadings as well as rotation-invariant quantities, including prompt intercepts, fitted probabilities for selected model--prompt pairs, and the observed-response log likelihood. We use $\widehat R<1.01$ as a practical convergence criterion and assess whether the effective sample sizes and MCSE are adequate for the precision of the posterior summaries. The diagnostics are computed using the \texttt{posterior} R package.
+
+To interpret the latent dimensions, we examine how prompt loadings vary across the nine instruction families. We use varimax rotation of the aligned posterior mean loadings to facilitate interpretation and summarize loading magnitudes by family. These summaries describe associations, not the independent effects of individual instruction types. The rotation is used for descriptive interpretation rather than prediction. Details of posterior alignment, convergence diagnostics, and varimax rotation are provided in Appendix~\ref{app:alignment}.
+
+\paragraph{Dimension Selection}
+To choose the number of latent dimensions, we randomly mask one set $\mathcal H$ containing approximately 10\% of the $NJ$ cells. For each candidate $d\in\{1,\ldots,6\}$, we estimate the model using the remaining outcomes and predict the masked responses, running 1,200 Gibbs iterations, discarding the first 400, and retaining every tenth subsequent draw. Unlike observed cells, the utilities of masked cells are sampled from an untruncated normal distribution, $Z_{ij}\mid\eta_{ij}\sim N(\eta_{ij},1)$, without conditioning on their hidden outcomes.
+
+We compare candidates using average log loss on the masked cells, denoted by $L_{\mathcal H}(d)$ (Appendix~\ref{app:dimension}). We select the smallest dimension whose loss is within 0.002 of the minimum:
+\begin{equation}
+\widehat d=\min\left\{d:L_{\mathcal H}(d)\leq
+\min_{d'}L_{\mathcal H}(d')+0.002\right\}.
+\label{eq:dimension}
+\end{equation}
+This rule favors a parsimonious latent representation when additional dimensions yield only marginal improvements in predictive performance. Both the masking fraction and the tolerance are pragmatic choices; the selected dimension may depend on the mask. The final descriptive model is then refitted to all $NJ$ outcomes at the selected dimension. This exercise evaluates the recovery of missing responses to known prompts, not generalization to completely unseen prompts.
+
+\subsection*{Prediction}
+
+The multidimensional probit model allows us to predict missing entries in $Y$ when information about the corresponding prompts is available. For a previously unseen prompt, however, neither $a_j$ nor $\boldsymbol\lambda_j$ can be estimated from the training data. We therefore use the estimated latent performance profiles of LLMs and observable instruction characteristics to predict the probability that an LLM satisfies all requirements of a new prompt.
+
+\paragraph{Model Specification}
+Let $\mathbf x_j\in\{0,1\}^T$ be a vector of indicators for the $T=25$ individual instruction types, where $x_{jt}=1$ if prompt $j$ contains an instruction of type $t$. Since a prompt may contain multiple instructions, the indicators are not mutually exclusive. Let $m_j$ denote the number of instructions in prompt $j$ and define $\mathbf q_j=(\mathbf 1\{m_j=2\},\mathbf 1\{m_j=3\})^{\mathsf T}$, with single-instruction prompts serving as the reference category.
+
+We compare three logistic regression models. The first uses the historical aggregate success rate of each LLM as a measure of its instruction-following capability. The second replaces the aggregate success rate with the $d$-dimensional latent scores estimated from the multidimensional probit model. The third allows the predictive contribution of each latent dimension to vary across instruction types.
+
+Let $\widetilde r_i$ denote the smoothed historical success rate of LLM $i$ and $\widehat{\mathbf f}_i$ the posterior mean of its aligned latent scores, both estimated from training prompts only. We specify the following linear predictors, with the fold index suppressed:
+\begin{equation}
+\begin{aligned}
+\text{M1:}\quad \zeta_{ij}^{(1)}
+&=\alpha+\beta_r\operatorname{logit}(\widetilde r_i)
++\boldsymbol\gamma^{\mathsf T}\mathbf x_j
++\boldsymbol\delta^{\mathsf T}\mathbf q_j,\\
+\text{M2:}\quad \zeta_{ij}^{(2)}
+&=\alpha+\boldsymbol\beta^{\mathsf T}\widehat{\mathbf f}_i
++\boldsymbol\gamma^{\mathsf T}\mathbf x_j
++\boldsymbol\delta^{\mathsf T}\mathbf q_j,\\
+\text{M3:}\quad \zeta_{ij}^{(3)}
+&=\alpha+\boldsymbol\beta^{\mathsf T}\widehat{\mathbf f}_i
++\boldsymbol\gamma^{\mathsf T}\mathbf x_j
++\boldsymbol\delta^{\mathsf T}\mathbf q_j
++\widehat{\mathbf f}_i^{\mathsf T}B\mathbf x_j.
+\end{aligned}
+\label{eq:predictive-models}
+\end{equation}
+Coefficients are estimated separately in each specification, and the predicted probability of success is $p_{ij}^{(m)}=\operatorname{logit}^{-1}(\zeta_{ij}^{(m)})$.
+
+Comparing M1 and M2 allows us to assess the relative predictive performance of two alternative representations of LLM capability: aggregate historical success rates and multidimensional latent scores. Comparing M2 and M3 evaluates whether allowing the predictive relevance of latent capabilities to vary across instruction types improves predictions. In M3, the matrix $B\in\mathbb R^{d\times T}$ captures how different instruction types moderate the association between latent scores and instruction-following performance.
+
+Unlike M1 and M2, where the relative ranking of LLMs is invariant across prompts within a fitted model, M3 permits the ranking to vary with the combination of instruction types. Specifically, the difference in predicted log odds for two LLMs is
+\begin{equation}
+\zeta_{ij}^{(3)}-\zeta_{i'j}^{(3)}
+=(\widehat{\mathbf f}_i-\widehat{\mathbf f}_{i'})^{\mathsf T}
+(\boldsymbol\beta+B\mathbf x_j).
+\label{eq:ranking}
+\end{equation}
+Instruction count adjusts predicted prompt difficulty but has no direct effect on relative rankings in this specification. An extension allowing the contribution of capabilities to vary by instruction count is described in Appendix~\ref{app:prediction}. This distinction is central to our application: a multidimensional representation may improve probability predictions without necessarily improving task-specific model selection.
+
+\paragraph{Penalized Maximum Likelihood}
+The inclusion of latent scores, instruction indicators, and their interactions increases the number of parameters in M3. The predictors may also be highly correlated: instruction types can co-occur, instruction count is related to the number of distinct types present, and interaction terms can overlap with their constituent predictors. We therefore estimate all three models using ridge logistic regression to reduce overfitting and stabilize estimation.
+
+Let $\mathbf w_{ij}$ denote the vector of standardized predictors for a given specification, $\boldsymbol\theta$ its slope coefficients, and $\mathcal O_k$ the training cells in outer fold $k$, with $M_k=|\mathcal O_k|$. We minimize the following penalized negative log likelihood:
+\begin{equation}
+\mathcal L_\lambda(\alpha,\boldsymbol\theta)
+=-\frac{1}{M_k}\ell(\alpha,\boldsymbol\theta)
++\frac{\lambda}{2}\boldsymbol\theta^{\mathsf T}\boldsymbol\theta,
+\qquad \lambda\geq0.
+\label{eq:ridge}
+\end{equation}
+The intercept is left unpenalized. We use an $L_2$ rather than an $L_1$ penalty because our objective is to assess the joint predictive contribution of the latent representation and its interactions, rather than select individual coefficients along particular factor axes. The penalty adds curvature to the objective in the slope directions, improving the conditioning of the optimization problem when predictors are highly correlated. We estimate the penalized models by coordinate descent along a regularization path \parencite{friedman2010regularization}. Details of potential predictor redundancy, the objective, and numerical optimization are provided in Appendix~\ref{app:ridge}.
+
+\paragraph{Cross-Validation}
+We partition the 534 prompts into five outer folds, holding out 106 or 107 prompts in each fold along with the corresponding outcomes for all 122 LLMs. Whereas random cell masking in the measurement stage evaluates the recovery of missing responses to known prompts, partitioning at the prompt level evaluates generalization to new prompts for previously benchmarked LLMs.
+
+Within each outer fold, we repeat dimension selection using only the training outcome matrix and refit the multidimensional probit model at the selected dimension $d_k$. We then select the ridge penalty separately for each specification by four-fold cross-validation within the outer training set, also partitioning by prompt. Given the computational cost of repeated Bayesian estimation, we keep the outer-training latent score estimates fixed across the inner folds. Inner validation outcomes therefore contribute to these first-stage estimates, so the inner procedure selects the penalty conditional on the outer-training representation rather than independently evaluating the entire estimation pipeline. Importantly, outer test outcomes are excluded from both stages of estimation and penalty selection.
+
+We estimate each logistic model on the full outer training set using its selected penalty and predict outcomes on the outer test prompts. Instruction types absent from the relevant training set are excluded from the regression, and predictor scaling is based on training data. Pooling predictions across the five outer folds yields $NJ$ out-of-sample probabilities. Because the estimated dimension and orientation of the latent space may vary across folds, we pool predicted probabilities rather than regression coefficients. The sampling schedules, historical success rate, and penalty-selection criterion are detailed in Appendix~\ref{app:cv}.
+
+\paragraph{Predictive Performance}
+We evaluate the out-of-sample probabilities using log loss and the Brier score, both of which assess the quality of predicted probabilities. Log loss places a greater penalty on confidently incorrect predictions. We also evaluate the smoothed historical success rate as a probability benchmark. Lower out-of-sample losses for M2 relative to M1 would indicate that the latent profiles provide a more useful predictive representation than aggregate success rates. Further improvements for M3 would suggest that allowing the relevance of these dimensions to vary across instruction types helps predict responses to new prompts. The scoring rules are defined in Appendix~\ref{app:evaluation}.
+
+\paragraph{Application to Model Selection}
+To assess the practical implications of these results, we examine whether accounting for differences in latent capabilities improves the selection of LLMs for new tasks. For every held-out prompt $j$, each specification selects the LLM with the highest predicted probability of success:
+\begin{equation}
+\pi_m(j)=\operatorname*{arg\,max}_{i\in\{1,\ldots,N\}}\widehat p_{ij}^{(m)}.
+\label{eq:policy}
+\end{equation}
+As our primary benchmark, we select the LLM with the highest historical success rate in the corresponding outer training fold, irrespective of the instruction characteristics of the test prompt. To assess whether gains reflect the latent representation rather than task specialization alone, we also propose a benchmark that ranks LLMs by their smoothed historical performance on the instruction types contained in the new prompt. Both rules use training outcomes only. We resolve ties using overall historical success rates.
+
+The realized success rate of any selection rule $\pi$ is
+\begin{equation}
+\widehat S_\pi=\frac{1}{J}\sum_{j=1}^JY_{\pi(j),j}.
+\label{eq:selection}
+\end{equation}
+We compare the rules using differences in realized success rates and 95\% paired bootstrap intervals across prompts, conditional on the cross-validated predictions. We also examine the number of distinct LLMs selected and use the fraction of prompts passed by at least one LLM as an infeasible oracle upper bound. The historical instruction-type benchmark and bootstrap procedure are specified in Appendix~\ref{app:evaluation}. Our application maximizes strict instruction-following success among the benchmarked LLMs without accounting for cost or latency.
+
+\paragraph{Restricted Candidate Pools}
+When every benchmarked LLM is available, a single strong LLM may already pass nearly every prompt and leave little room for any selection rule. In practice, however, users typically choose among the smaller set of models they can access. We therefore repeat the comparison within restricted candidate pools $\mathcal P\subset\{1,\ldots,N\}$, where each rule selects the pool member with the highest score for the new prompt and the primary benchmark becomes the pool member with the highest historical success rate. We consider two kinds of pools: random pools of 5, 10, or 20 LLMs, with 400 pools drawn for each size and results averaged over pools; and the pools that exclude the $K\in\{10,30\}$ LLMs with the highest historical success rates in the corresponding outer training fold. To see where task-specific selection matters, we also break down the gains by instruction family and by the number of instructions in the prompt. These pools reuse the out-of-sample predictions above, and nothing is refitted. Details are provided in Appendix~\ref{app:evaluation}.
+
+\section*{Results}
+
+\subsection*{Descriptive Patterns}
+
+Instruction-following success varies widely across LLMs and across tasks. Over all 65,148 model--prompt pairs, the LLM satisfied every instruction in 61.9\% of cases. The success rates of individual LLMs range from 10.1\% to 97.0\%, with a median of 73.0\%. The strongest entry, \texttt{gpt-5.4-pro}, passes 518 of the 534 prompts. Every prompt is passed by at least one LLM, so an oracle that always chose a passing LLM would succeed on every prompt.
+
+Consistent with \textcite{harada-etal-2025-instructions}, success declines with the number of instructions, from 70.0\% for prompts with one instruction to 53.5\% for prompts with two and 43.3\% for prompts with three (Figure~\ref{fig:descriptive}A). Success also differs considerably across instruction families (Figure~\ref{fig:descriptive}B). Prompts with case-change instructions are the most difficult, with a pooled success rate of 34.2\%, followed by language (50.3\%) and length constraints (55.2\%), whereas prompts with detectable-content (68.0\%) and detectable-format (67.4\%) instructions are the easiest. LLMs disagree most on combination and punctuation instructions, where the interquartile range of LLM success rates spans about 60 percentage points.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[t]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{success_by_instruction_count.pdf}
+  \caption{Number of instructions}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{success_by_instruction_family.pdf}
+  \caption{Instruction family}
+\end{subfigure}
+\caption{Strict success rates of the 122 LLMs by number of instructions and instruction family. Boxes show the distribution across LLMs; in panel A, red points show pooled success rates. A prompt counts toward every family it contains.}
+\label{fig:descriptive}
+\end{figure}
+
+LLMs with similar aggregate success do not necessarily share the same profile (Figure~\ref{fig:heatmap}). Among the 20 strongest LLMs, success on case-change prompts ranges from 28.6\% to 89.3\% and success on language prompts from 38.7\% to 100\%, whereas success on start--end and detectable-format prompts falls within much narrower ranges (84.8--97.0\% and 81.6--97.4\%). At the same time, the strongest LLM ranks first or ties for first in seven of the nine families. These patterns suggest that LLMs have distinct relative strengths and weaknesses, but also that aggregate success is a strong summary when the strongest LLM is available.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{top_models_family_heatmap.pdf}
+\caption{Strict success rates of the 20 LLMs with the highest aggregate success, by instruction family. LLMs are ordered by aggregate success.}
+\label{fig:heatmap}
+\end{figure}
+
+\subsection*{Latent Dimensions}
+
+Held-out log loss declines steeply from one latent dimension (0.346) to three (0.296) and only slowly thereafter: 0.291 for four and five dimensions and 0.288 for six (Figure~\ref{fig:measurement}A). Because the loss for six dimensions is 0.0028 below that for five, the rule in Equation~\eqref{eq:dimension} selects $\widehat d=6$, the largest candidate. Tolerances of 0 and 0.001 also select six dimensions, whereas a tolerance of 0.005 selects four (Appendix~\ref{app:dimension}). Since the selected dimension lies at the boundary of the grid, a larger model might fit the masked cells slightly better, but the gains beyond three dimensions are small relative to those from one to three. Within the outer training folds of the prediction stage, the same rule selects five dimensions in four folds and three in the remaining fold.
+
+With the rescaling step and the centering of each draw, the quantities that do not depend on the rotation mix well. The observed-response log likelihood has $\widehat R=1.004$ and a bulk ESS of 522. The median $\widehat R$ is 1.002 for the 534 prompt intercepts and 1.006 for the nine tracked fitted probabilities, with maxima of 1.021 and 1.019. The aligned loadings and scores mix more slowly. For the loadings, the median $\widehat R$ is 1.004, but 293 of 3,204 exceed 1.01 (maximum 1.033). For the scores, the median $\widehat R$ is 1.010 and 350 of 732 exceed 1.01 (maximum 1.094), with a median bulk ESS of 334. Nevertheless, the Monte Carlo standard error of every posterior mean score is below one-fifth of its posterior standard deviation, so the numerical error in the scores used for prediction is small relative to their posterior uncertainty. The full diagnostics are reported in Appendix~\ref{app:supplementary}.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[t]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{dimension_selection.pdf}
+  \caption{Held-out log loss}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{family_loadings_varimax.pdf}
+  \caption{Mean absolute rotated loadings}
+\end{subfigure}
+\caption{Dimension selection and interpretation. Panel A shows the average log loss on the 10\% of masked cells for each candidate dimension; the dashed line marks the selected dimension. Panel B shows the mean absolute varimax-rotated loading of the prompts containing each instruction family on each of the six dimensions.}
+\label{fig:measurement}
+\end{figure}
+
+Figure~\ref{fig:measurement}B summarizes the varimax-rotated loadings by instruction family. Several rotated dimensions are dominated by a single family or a pair of families. The first is associated mainly with case-change (mean absolute loading 2.90) and language (2.50) instructions, the second with start--end instructions (3.40), and the third with punctuation (2.27). The fourth is associated with language (1.98) and detectable-content (1.80) instructions, and the sixth with combination instructions (1.96). By contrast, the most common families---detectable format, keywords, and length constraints---load moderately on every dimension, with no mean absolute loading above 1.46. In the aligned, unrotated coordinates, eight of the nine families have mean loadings of the same sign on the first dimension, which therefore behaves like a general dimension. The latent space thus separates the families on which LLMs disagree most, especially case changes, language, start--end constraints, and punctuation, from a common component that is shared across instruction types.
+
+\subsection*{Predictive Performance}
+
+Table~\ref{tab:prediction} reports the out-of-sample performance of the three specifications. All three logistic models improve substantially on the historical success rate alone, which ignores the content of the prompt: log loss falls from 0.527 to 0.440 for M1. Most of this improvement comes from the instruction indicators, which capture differences in difficulty across instruction types and counts. Replacing the aggregate success rate with the latent scores does not help. The log loss (0.442) and Brier score (0.141) of M2 are essentially those of M1, and M2 is slightly worse than M1 in each of the five outer folds. Allowing the contribution of the latent scores to vary across instruction types, however, yields a clear improvement. Relative to M1, M3 reduces log loss by 9\% (to 0.401) and the Brier score by 11\% (to 0.125), and it achieves the lowest losses in every outer fold. The latent dimensions are therefore informative about success on new prompts, but only through their interactions with the instruction types, that is, through the relative strengths of LLMs on particular kinds of instructions rather than as an alternative measure of overall capability.
+
+\begin{table}[htbp]
+\centering
+\caption{Out-of-sample predictive performance}
+\label{tab:prediction}
+\begin{threeparttable}
+\begin{tabular}{lcc}
+\toprule
+Specification & Log loss & Brier score \\
+\midrule
+Historical success rate & 0.527 & 0.174 \\
+M1: Historical success rate & 0.440 & 0.141 \\
+M2: Latent scores & 0.442 & 0.141 \\
+M3: Latent scores $\times$ instruction types & 0.401 & 0.125 \\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}
+\footnotesize
+\item \textit{Note:} Pooled over the five outer folds ($NJ=65{,}148$ predictions); lower values are better. M1--M3 also include the instruction-type and instruction-count indicators. The first row uses the smoothed historical success rate of each LLM as its predicted probability for every prompt.
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+The supplementary specifications described in Appendix~\ref{app:prediction} do not improve on M3 (Appendix~\ref{app:supplementary}). Adding the historical success rate to M2 (log loss 0.441) or interactions with instruction count to M3 (0.401) leaves the losses essentially unchanged. Interacting the scores with the nine instruction families instead of the 25 types performs worse than M3 (0.410), which suggests that the relevant differences among LLMs operate at the level of individual instruction types.
+
+\subsection*{Model Selection}
+
+When all 122 LLMs are available, the best overall LLM (\texttt{gpt-5.4-pro}) is the same in every outer fold and passes 97.0\% of the prompts (Table~\ref{tab:selection}, first row). Because their rankings do not vary across prompts, M1 and M2 select this LLM for every prompt and achieve the same success rate. M3 spreads its choices across seven LLMs, choosing the best overall LLM for 468 of the 534 prompts, but its alternative choices fail more often than the best overall LLM would have: its realized success rate is 96.1\%, 0.9 percentage points below the benchmark (95\% interval $[-1.9,-0.2]$). The historical instruction-type benchmark selects ten LLMs and reaches 96.6\% ($-0.4$ points, $[-1.1,0.4]$). The best overall LLM fails only 16 prompts, each of which is passed by at least one other LLM, so the oracle reaches 100\%; neither rule, however, can identify these failures in advance. With the strongest LLM available, more accurate probabilities therefore do not translate into better choices.
+
+\begin{table}[htbp]
+\centering
+\caption{Realized success of selection rules within candidate pools}
+\label{tab:selection}
+\begin{adjustbox}{max width=\textwidth}
+\begin{threeparttable}
+\begin{tabular}{lccccc}
+\toprule
+& Best LLM & \multicolumn{3}{c}{Gain over best LLM in pool} & M3 $-$ historical \\
+\cmidrule(lr){3-5}
+Candidate pool & in pool (\%) & Historical by type & M2 & M3 & by type \\
+\midrule
+All LLMs & 97.0 & $-$0.4 [$-$1.1, 0.4] & 0.0 [0.0, 0.0] & $-$0.9 [$-$1.9, $-$0.2] & $-$0.6 [$-$1.7, 0.4] \\
+Random 5 & 84.4 & 2.8 [2.4, 3.2] & $-$0.3 [$-$0.5, $-$0.1] & 2.8 [2.3, 3.3] & 0.0 [$-$0.2, 0.3] \\
+Random 10 & 88.3 & 2.4 [2.0, 2.8] & $-$0.6 [$-$0.9, $-$0.3] & 2.5 [1.9, 3.0] & 0.1 [$-$0.3, 0.4] \\
+Random 20 & 91.2 & 1.5 [1.1, 2.0] & $-$0.6 [$-$0.9, $-$0.3] & 1.4 [0.8, 2.0] & $-$0.1 [$-$0.7, 0.4] \\
+Excluding top 10 & 88.4 & 4.1 [1.5, 6.7] & $-$6.4 [$-$10.5, $-$2.2] & 3.9 [0.7, 7.1] & $-$0.2 [$-$2.8, 2.6] \\
+Excluding top 30 & 79.0 & 11.2 [7.9, 14.4] & 0.0 [$-$4.3, 4.5] & 9.7 [6.4, 13.1] & $-$1.5 [$-$3.7, 0.7] \\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}
+\footnotesize
+\item \textit{Note:} Gains are differences in realized success rates, in percentage points, with 95\% paired bootstrap intervals over prompts in brackets. The best LLM in the pool is the pool member with the highest historical success rate in the outer training fold. Random pools are averaged over 400 draws. M1 is omitted because it ranks LLMs by their historical success rates and therefore always selects the best LLM in the pool. The oracle gains are 3.0, 9.6, 9.6, 8.2, 11.6, and 20.6 points, respectively.
+\end{tablenotes}
+\end{threeparttable}
+\end{adjustbox}
+\end{table}
+
+Restricting the candidate pool changes the picture (Table~\ref{tab:selection} and Figure~\ref{fig:pools}). In random pools of five LLMs, the best LLM in the pool passes 84.4\% of the prompts on average. Selecting with M3 raises this rate by 2.8 percentage points ($[2.3,3.3]$), and the historical instruction-type benchmark achieves the same gain (2.8, $[2.4,3.2]$). M3 improves on the best LLM in 64\% of these pools and the historical benchmark in 72\%. The gains shrink as the pools grow and their best LLM becomes stronger, to about 2.5 points in pools of ten and 1.5 points in pools of twenty. They are largest when the strongest LLMs are unavailable. Excluding the ten LLMs with the highest historical success rates, M3 and the historical benchmark improve success by 3.9 and 4.1 points; excluding the top 30, they improve it by 9.7 and 11.2 points from a baseline of 79.0\%. M2, whose ranking is fixed across prompts, never improves on the best LLM in the pool and is 6.4 points worse when the top ten LLMs are excluded. Most importantly, M3 does not significantly outperform the historical instruction-type benchmark in any pool: their differences are within 0.1 points in the random pools and $-1.5$ points ($[-3.7,0.7]$) when the top 30 LLMs are excluded. The gains from task-specific selection thus reflect task specialization that historical success rates by instruction type already capture, and the latent representation adds little beyond it.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\textwidth]{pool_selection_gain.pdf}
+\caption{Gains in realized success over the best LLM in each candidate pool, with 95\% paired bootstrap intervals. M1 always selects the best LLM in the pool and therefore has zero gain by construction.}
+\label{fig:pools}
+\end{figure}
+
+Figure~\ref{fig:pools-family} breaks down these gains by instruction family. The gains concentrate in the families on which the best LLM in the pool is weakest and on which LLMs differ most. In random pools of five, both rules improve success by about 8 points on case-change prompts, on which the best LLM in the pool passes only 61.7\%, and on language prompts (77.9\%). They improve it by about 3 points on punctuation, combination, and length-constraint prompts, but by less than 1 point, and not significantly, on start--end prompts, on which the best LLM already passes 91.1\%. The same ordering appears when the top 30 LLMs are excluded, with gains of 20 to 29 points on language and case-change prompts. The gains also grow with the number of instructions. In random pools of five, the historical benchmark improves success by 2.4 points for single-instruction prompts and by 3.2 and 3.5 points for prompts with two and three instructions (M3: 2.3, 3.2, and 4.4 points); excluding the top 30 LLMs, its gains are 5.9, 16.5, and 24.5 points. Across all 72 combinations of pool and prompt group, M3 never significantly outperforms the historical benchmark, and it is significantly worse in two: language prompts in random pools of twenty ($-0.6$ points) and two-instruction prompts when the top 30 LLMs are excluded ($-7.4$ points). Detailed results are reported in Appendix~\ref{app:supplementary}.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{pool_selection_by_family.pdf}
+\caption{Gains in realized success over the best LLM in each candidate pool by instruction family, for the historical instruction-type benchmark and M3, with 95\% paired bootstrap intervals resampling prompts within each family. A prompt counts toward every family it contains.}
+\label{fig:pools-family}
+\end{figure}
+
+\section*{Discussion}
+
+Our results suggest that LLMs do exhibit distinct patterns of strengths and weaknesses across instruction categories. A multidimensional latent representation fits held-out responses considerably better than a single dimension, and several of its dimensions are associated with specific instruction families, notably case changes, language, start--end constraints, and punctuation. These are also among the families on which LLMs disagree most.
+
+These patterns help predict responses to new prompts only when the predictive relevance of the latent dimensions is allowed to vary across instruction types. Used additively, the latent scores are no more informative than aggregate success rates, whereas the interaction model reduces out-of-sample log loss by about 9\% relative to the model based on aggregate success rates. Better probability predictions, however, do not translate into better choices among all benchmarked LLMs. The strongest LLM passes 97\% of the prompts, and neither the interaction model nor the historical instruction-type benchmark anticipates its few failures.
+
+Task-specific model selection pays off when the strongest LLMs are unavailable. Within restricted candidate pools, both the interaction model and the historical instruction-type benchmark improve on the best LLM in the pool, and the gains concentrate in the instruction families on which LLMs disagree most and grow with the number of instructions. The interaction model, however, never significantly outperforms the historical benchmark. For model selection, the latent representation therefore appears to capture the same task specialization that historical success rates by instruction type already reveal. A practical implication is that users choosing among a limited set of models can benefit from instruction-type-level benchmark results, whereas the additional structure of the latent model is most useful for predicting probabilities of success.
+
+Several limitations qualify the interpretation of our results. First, the latent dimensions capture patterns of strict instruction-following performance rather than general LLM capabilities. Similar prompts may exhibit residual dependence beyond that captured by the model, and related LLM versions need not represent independent models. Second, the chosen priors and the dimension-selection rule are fixed modeling choices, and the prediction stage uses posterior mean latent scores without fully propagating their estimation uncertainty. The selected dimension also lies at the boundary of the candidate grid, and the shorter two-chain fits within the cross-validation folds mix more slowly than the full-data model. Third, the candidate pools are stylized: real users face pools defined by access, cost, and latency rather than random draws or the exclusion of the strongest models. Finally, our evaluation concerns new IFEval-like prompts for previously benchmarked LLMs, not the performance of entirely new LLMs or the quality of their responses beyond instruction compliance.
+
+\section*{Author Contributions}
+
+\clearpage
+\printbibliography
+
+\clearpage
+\appendix
+\section*{Appendices}
+\input{appendix}
+
+\end{document}

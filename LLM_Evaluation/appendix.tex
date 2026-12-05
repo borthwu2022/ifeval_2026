@@ -1,0 +1,610 @@
+% Included by report.tex after \appendix.
+% Compile report.tex, not this file separately.
+
+\section{Likelihood and Latent Dependence}
+\label{app:likelihood}
+
+Let $F$ be the $N\times d$ matrix whose $i$th row is $\mathbf f_i^{\mathsf T}$, and let $\Lambda$ be the $J\times d$ matrix whose $j$th row is $\boldsymbol\lambda_j^{\mathsf T}$. With $\mathbf a=(a_1,\ldots,a_J)^{\mathsf T}$, the vector of utilities for LLM $i$ is
+\[
+\mathbf z_i=\mathbf a+\Lambda\mathbf f_i+\boldsymbol\varepsilon_i.
+\]
+Integrating over $\mathbf f_i\sim N_d(\mathbf 0,I_d)$, conditional on the prompt parameters, yields
+\[
+\mathbf z_i\mid\mathbf a,\Lambda\sim
+N_J(\mathbf a,\Lambda\Lambda^{\mathsf T}+I_J),
+\]
+so that $\operatorname{Cov}(Z_{ij},Z_{i\ell}\mid\mathbf a,\Lambda)=
+\boldsymbol\lambda_j^{\mathsf T}\boldsymbol\lambda_\ell$ for $j\ne\ell$.
+Thus the low-rank covariance structure induces dependence between utilities of prompts with similar loadings even though the outcomes are conditionally independent given the latent scores and prompt parameters.
+
+Let $\mathcal O$ be the set of observed model--prompt pairs. Conditional on the factors and prompt parameters, the observed-response likelihood is
+\begin{equation}
+L(Y_{\mathcal O}\mid\mathbf a,\Lambda,F)
+=\prod_{(i,j)\in\mathcal O}
+\Phi(\eta_{ij})^{Y_{ij}}
+[1-\Phi(\eta_{ij})]^{1-Y_{ij}}.
+\label{eq:observed-likelihood}
+\end{equation}
+Taking logarithms gives
+\[
+\ell(\mathbf a,\Lambda,F;Y_{\mathcal O})
+=\sum_{(i,j)\in\mathcal O}
+[Y_{ij}\log\Phi(\eta_{ij})+
+(1-Y_{ij})\log(1-\Phi(\eta_{ij}))].
+\]
+In the augmented likelihood, each observed cell instead contributes its Gaussian utility density multiplied by an indicator that the sign of the utility agrees with the binary outcome. Integrating out the utility recovers Equation~\eqref{eq:observed-likelihood}. For masked cells, the untruncated Gaussian density integrates to one, so the sampler does not condition on their hidden outcomes.
+
+\section{Gibbs Sampling and Numerical Implementation}
+\label{app:gibbs}
+
+\subsection{Gaussian regression identity}
+
+Consider $\mathbf u=X\mathbf b+\mathbf e$, where $\mathbf e\sim N(\mathbf 0,I)$ and $\mathbf b\sim N(\mathbf 0,\tau^{-1}I)$. By Bayes' rule, the log posterior, up to an additive constant, is
+\begin{align*}
+\log p(\mathbf b\mid\mathbf u,X)
+&=C-\tfrac12[(\mathbf u-X\mathbf b)^{\mathsf T}(\mathbf u-X\mathbf b)
++\tau\mathbf b^{\mathsf T}\mathbf b]\\
+&=C'-\tfrac12[\mathbf b^{\mathsf T}(X^{\mathsf T}X+\tau I)\mathbf b
+-2\mathbf b^{\mathsf T}X^{\mathsf T}\mathbf u].
+\end{align*}
+Let $H=X^{\mathsf T}X+\tau I$ and $\mathbf m=H^{-1}X^{\mathsf T}\mathbf u$. Completing the square gives
+\[
+\log p(\mathbf b\mid\mathbf u,X)
+=C''-\tfrac12(\mathbf b-\mathbf m)^{\mathsf T}H(\mathbf b-\mathbf m).
+\]
+Thus $\mathbf b\mid\mathbf u,X\sim N(\mathbf m,H^{-1})$, as in Equation~\eqref{eq:gaussian-update}. The posterior mean is a regularized least-squares estimate and the posterior covariance is the inverse of the combined data and prior precision.
+
+\subsection{Full conditional distributions}
+
+\paragraph{Latent utility update} Let $\mathcal{TN}(\mu,\sigma^2,l,u)$ denote a normal distribution truncated to the interval with lower bound $l$ and upper bound $u$. Then
+\[
+Z_{ij}\mid Y_{ij},\eta_{ij}\sim
+\begin{cases}
+\mathcal{TN}(\eta_{ij},1,0,\infty), & Y_{ij}=1,\\
+\mathcal{TN}(\eta_{ij},1,-\infty,0), & Y_{ij}=0.
+\end{cases}
+\]
+For $(i,j)\in\mathcal H$, the masked set, draw $Z_{ij}\mid\eta_{ij}\sim N(\eta_{ij},1)$ without truncation.
+
+\paragraph{Prompt-parameter update} Define $X=[\mathbf 1,F]$ and $\mathbf z_j=(Z_{1j},\ldots,Z_{Nj})^{\mathsf T}$. Applying the Gaussian regression identity with precision $\tau=1/4$ gives
+\[
+V_b=(X^{\mathsf T}X+\tfrac14 I_{d+1})^{-1},
+\qquad \mathbf m_{b,j}=V_bX^{\mathsf T}\mathbf z_j,
+\]
+\[
+\mathbf b_j\mid Z,F\sim N_{d+1}(\mathbf m_{b,j},V_b).
+\]
+
+\paragraph{Latent-score update} Let $\mathbf z_i=(Z_{i1},\ldots,Z_{iJ})^{\mathsf T}$. Regressing the utilities net of the intercepts on the prompt loadings, with precision $\tau=1$, gives
+\[
+V_f=(I_d+\Lambda^{\mathsf T}\Lambda)^{-1},
+\qquad \mathbf m_{f,i}=V_f\Lambda^{\mathsf T}(\mathbf z_i-\mathbf a),
+\]
+\[
+\mathbf f_i\mid Z,\mathbf a,\Lambda\sim N_d(\mathbf m_{f,i},V_f).
+\]
+This update uses the utilities and prompt parameters after the rescaling step below.
+
+\subsection{Parameter-expanded rescaling step}
+
+The Albert--Chib sampler can mix slowly for the prompt parameters: given $F$, the utilities $\mathbf z_j$ determine $\mathbf b_j$ closely, and given $\mathbf b_j$, the utilities are confined by the unit error variance. Following the group-move formulation of \textcite{liu2000generalised}, we add a step that moves along the direction in which the prompt parameters and utilities change scale together. For prompt $j$, consider the transformation
+\[
+(\mathbf z_j,\mathbf b_j)\mapsto(g_j\mathbf z_j,\,g_j\mathbf b_j),\qquad g_j>0.
+\]
+A positive factor preserves the sign of every utility, so it is consistent with the observed outcomes. Conditional on $F$ and the outcomes, the joint density of $(\mathbf z_j,\mathbf b_j)$ is proportional to $\exp(-Q_j/2)$ on the region allowed by the outcomes, where
+\[
+Q_j=\|\mathbf z_j-X\mathbf b_j\|^2+\tfrac14\mathbf b_j^{\mathsf T}\mathbf b_j
+\]
+combines the residual sum of squares with the $N(\mathbf 0,4I_{d+1})$ prior. Scaling by $g_j$ multiplies $Q_j$ by $g_j^2$ and has Jacobian $g_j^{N+d+1}$, because $\mathbf z_j$ has $N$ entries and $\mathbf b_j$ has $d+1$. With the Haar measure $dg_j/g_j$ on the multiplicative group, the factor is drawn from
+\[
+p(g_j\mid\cdot)\propto g_j^{N+d}\exp\!\left(-\tfrac12g_j^2Q_j\right),
+\qquad\text{equivalently}\qquad
+g_j^2\sim\mathrm{Gamma}\!\left(\tfrac{N+d+1}{2},\ \text{rate}=\tfrac{Q_j}{2}\right).
+\]
+By the group-move result of \textcite{liu2000generalised}, replacing $(\mathbf z_j,\mathbf b_j)$ by $(g_j\mathbf z_j,g_j\mathbf b_j)$ leaves the joint posterior invariant, so the sampler targets the same distribution as before. Masked cells, whose utilities are untruncated, are rescaled in the same way. The step costs one pass over the residuals per iteration and is applied to all prompts at once.
+
+\subsection{Cholesky decomposition}
+
+Rather than explicitly form $H^{-1}$, we factor the positive-definite precision matrix as $H=R^{\mathsf T}R$ with upper triangular $R$. The conditional mean is obtained by forward and backward substitution:
+\[
+R^{\mathsf T}\mathbf v=X^{\mathsf T}\mathbf u,
+\qquad R\mathbf m=\mathbf v.
+\]
+For $\boldsymbol\xi\sim N(\mathbf 0,I)$, a posterior draw is $\mathbf m+R^{-1}\boldsymbol\xi$, computed by another triangular solve. Its covariance is $R^{-1}R^{-\mathsf T}=H^{-1}$. One Cholesky factor can be reused for all regressions within each Gibbs block because their precision matrices are identical.
+
+For $S$ retained draws, posterior predictive probabilities are calculated as
+\begin{equation}
+\widehat p_{ij}=\frac1S\sum_{s=1}^S
+\Phi\left(a_j^{(s)}+(\boldsymbol\lambda_j^{(s)})^{\mathsf T}
+\mathbf f_i^{(s)}\right).
+\label{eq:posterior-pred}
+\end{equation}
+Averaging probabilities over posterior draws is generally not equivalent to applying $\Phi$ to the posterior mean parameters.
+
+\section{Posterior Alignment, Convergence, and Interpretation}
+\label{app:alignment}
+
+\subsection{Orthogonal Procrustes alignment}
+
+For any orthogonal matrix $Q$, replacing $F$ by $FQ$ and $\Lambda$ by $\Lambda Q$ leaves the fitted linear predictors unchanged:
+\[
+(FQ)(\Lambda Q)^{\mathsf T}=FQQ^{\mathsf T}\Lambda^{\mathsf T}
+=F\Lambda^{\mathsf T}.
+\]
+The Gaussian priors are also invariant to these transformations. Consequently, the likelihood and priors do not identify a unique orientation of the latent space.
+
+The location of the latent space is identified only by the prior. For any shift $\mathbf c\in\mathbb R^d$, replacing $\mathbf f_i$ by $\mathbf f_i-\mathbf c$ and $a_j$ by $a_j+\boldsymbol\lambda_j^{\mathsf T}\mathbf c$ leaves every $\eta_{ij}$ unchanged; only the $N_d(\mathbf 0,I_d)$ prior on the scores penalizes the shift. Across iterations, the mean score can therefore drift slowly, and the intercepts drift with it. Before alignment, we center each retained draw at its own mean score $\bar{\mathbf f}_s=N^{-1}\sum_i\mathbf f_i^{(s)}$:
+\[
+\mathbf f_i^{(s)}\mapsto\mathbf f_i^{(s)}-\bar{\mathbf f}_s,\qquad
+a_j^{(s)}\mapsto a_j^{(s)}+(\boldsymbol\lambda_j^{(s)})^{\mathsf T}\bar{\mathbf f}_s.
+\]
+Like the rotation, centering is applied only to the stored draws and not to the state of the chain. It removes the drift from the summaries of scores and intercepts without changing the fitted probabilities.
+
+To avoid averaging scores and loadings across arbitrary signs and rotations, posterior draws are aligned to a reference orientation using orthogonal Procrustes transformations. Let $F_s$ be a retained, centered draw of the score matrix and $F_{\mathrm{ref}}$ a reference draw (the first retained draw of the chain). The alignment solves
+\[
+Q_s=\operatorname*{arg\,min}_{Q^{\mathsf T}Q=I_d}
+\|F_sQ-F_{\mathrm{ref}}\|_F^2.
+\]
+If $F_s^{\mathsf T}F_{\mathrm{ref}}=U_sD_sV_s^{\mathsf T}$ is a singular value decomposition, then $Q_s=U_sV_s^{\mathsf T}$. Scores and loadings must be transformed jointly, $F_s^*=F_sQ_s$ and $\Lambda_s^*=\Lambda_sQ_s$, with the centered prompt intercepts unchanged. Draws are aligned within chains and the chains are subsequently aligned to a common orientation, by rotating each chain's posterior mean scores onto those of the first chain, before computing posterior means. This facilitates comparisons across draws but does not identify substantively unique abilities.
+
+\subsection{Convergence diagnostics}
+
+We use the improved potential scale reduction statistic of \textcite{vehtari2021rank}, as implemented in \texttt{posterior::rhat()}. For a scalar parameter or derived quantity, each chain is first split into two halves to detect nonstationarity. The pooled draws are rank-normalized by mapping their ranks to standard normal quantiles. The potential scale reduction statistic is then calculated on the transformed split chains. For $C$ split chains of length $S$, let $\bar z_c$ and $s_c^2$ be the chain means and sample variances and $\bar z$ the grand mean:
+\[
+W=\frac1C\sum_{c=1}^C s_c^2,\qquad
+B=\frac{S}{C-1}\sum_{c=1}^C(\bar z_c-\bar z)^2,
+\qquad
+\widehat R_{\mathrm{split}}=
+\sqrt{\frac{(S-1)W/S+B/S}{W}}.
+\]
+Here, $W$ measures within-chain variation and $B$ measures between-chain variation. Splitting helps detect changes within chains, while rank normalization reduces sensitivity to extreme draws.
+
+To detect differences in scale between chains, we also fold the original draws $\theta_s$ around their pooled median, defining $\zeta_s=|\theta_s-\operatorname{median}(\theta)|$, and apply the same rank-normalized split diagnostic to the folded draws. The final statistic is
+\[
+\widehat R=\max\{\widehat R_{\mathrm{rank}},\widehat R_{\mathrm{folded}}\}.
+\]
+Values close to one indicate agreement across chains; we use $\widehat R<1.01$ as a practical threshold rather than proof of convergence.
+
+Effective sample size accounts for the serial dependence of MCMC draws. Conceptually, for $M$ retained draws and lag-$k$ autocorrelation $\rho_k$,
+\[
+\mathrm{ESS}\approx\frac{M}{1+2\sum_{k=1}^{\infty}\rho_k}.
+\]
+We use \texttt{posterior::ess\_bulk()} to assess sampling efficiency in the bulk of the distribution using rank-normalized split chains, and \texttt{posterior::ess\_tail()} to assess efficiency in the tails, taking the minimum of the ESS estimates for the 5th and 95th percentiles. A combined ESS of approximately 400 is a useful initial benchmark, particularly in the recommended setting of four independent chains, rather than a universal cutoff.
+
+Finally, the Monte Carlo standard error for a posterior mean measures its numerical uncertainty due to finite sampling:
+\[
+\operatorname{MCSE}(\widehat\theta)
+\approx\frac{\widehat{\operatorname{SD}}(\theta)}
+{\sqrt{\mathrm{ESS}_{\mathrm{mean}}}}.
+\]
+We compute it using \texttt{posterior::mcse\_mean()}, with the ESS for estimating the mean rather than the rank-normalized bulk ESS. Small MCSE relative to posterior uncertainty supports the numerical precision of the posterior mean scores used for prediction.
+
+The full-data model retains 400 draws per chain from four chains (1,600 pooled). We summarize $\widehat R$, bulk ESS, tail ESS, and MCSE across the aligned scores and loadings, and examine these diagnostics for quantities that do not depend on the rotation, including the centered prompt intercepts, selected fitted probabilities, and the conditional observed-response log likelihood. The nine fitted probabilities are those of the LLMs with the lowest, median, and highest success rates on the hardest, median, and easiest prompts. We also inspect trace plots and rank plots for the quantity with the largest $\widehat R$ in each group. Thinning alone does not establish convergence. If the diagnostics are unsatisfactory, longer chains or additional independent chains are warranted. The shorter two-chain runs for dimension selection and prediction require separate assessment of mixing and stability of their predictive summaries.
+
+\subsection{Varimax rotation and loading summaries}
+
+To interpret the latent dimensions, we apply an orthogonal varimax rotation to the aligned posterior mean loading matrix $\widehat\Lambda$, yielding $\Lambda^{\mathrm{rot}}=\widehat\Lambda Q$ for an orthogonal $Q$. Varimax seeks a coordinate system in which squared loadings are concentrated on relatively few dimensions, facilitating the description of patterns across instruction families. A corresponding rotation of the posterior mean scores, $\widehat FQ$, would preserve the mean-score linear predictor. This is a post-estimation descriptive transformation, not a new model or prior.
+
+For instruction family $t$, let $\mathcal J_t$ be all prompts containing at least one instruction in that family. We summarize the magnitude of the rotated loadings on dimension $h$ by
+\[
+A_{th}=\frac1{|\mathcal J_t|}\sum_{j\in\mathcal J_t}
+|\lambda^{\mathrm{rot}}_{jh}|.
+\]
+Absolute loadings summarize magnitude rather than direction. We also report signed means in the aligned, unrotated coordinate system,
+\[
+\overline\lambda_{th}=\frac1{|\mathcal J_t|}\sum_{j\in\mathcal J_t}
+\widehat\lambda_{jh}.
+\]
+Opposite signs can cancel in the signed means, so these two summaries are complementary. Prompts can belong to multiple families, meaning the summaries are not independent category-specific effects. Neither alignment nor varimax establishes uniquely identified substantive capabilities.
+
+\section{Dimension Selection}
+\label{app:dimension}
+
+For each candidate dimension $d$, we use the same random mask $\mathcal H$ and compute the posterior predictive probabilities in Equation~\eqref{eq:posterior-pred} using only the unmasked binary outcomes for estimation. The held-out log loss is
+\[
+L_{\mathcal H}(d)=-\frac1{|\mathcal H|}
+\sum_{(i,j)\in\mathcal H}
+\left[Y_{ij}\log\widehat p_{ij}^{(d)}
++(1-Y_{ij})\log(1-\widehat p_{ij}^{(d)})\right].
+\]
+We apply the parsimony rule in Equation~\eqref{eq:dimension}. Sensitivity to this rule can be assessed by comparing the dimensions selected under tolerances of 0, 0.001, 0.002, and 0.005 using the same losses. On the full data, tolerances of 0, 0.001, and 0.002 all select six dimensions, the largest candidate, whereas a tolerance of 0.005 selects four. Within the five outer training folds, the selected dimension ranges from five to six under tolerances of 0 and 0.001 and from three to five under tolerances of 0.002 and 0.005. Ideally, repeating the procedure across several random masks would also show whether the result is stable to the hold-out sample; our analysis uses a single mask, so it cannot assess this stability. The selected dimension summarizes the response matrix; it does not establish the number of distinct underlying skills.
+
+\section{Supplementary Prediction Specifications}
+\label{app:prediction}
+
+In M3, the effect of the $h$th latent score on predicted log odds is
+\[
+\beta_h+\sum_{t=1}^T B_{ht}x_{jt}.
+\]
+The model thus allows the contribution of latent scores to vary across instruction types but not directly across instruction counts. A supplementary specification could add the term $\widehat{\mathbf f}_i^{\mathsf T}C\mathbf q_j$, where $C\in\mathbb R^{d\times 2}$. The effective capability weights would then be $\boldsymbol\beta+B\mathbf x_j+C\mathbf q_j$. This would allow the preferred LLM to change with the number as well as the types of instructions, subject to the information available in the design matrix.
+
+M1 and M2 compare alternative representations rather than isolate the incremental contribution of latent scores conditional on aggregate performance. A supplementary specification including both $\operatorname{logit}(\widetilde r_i)$ and $\widehat{\mathbf f}_i$ alongside the prompt features could address the latter question.
+
+Finally, M3 has $25d$ interaction terms, which may be more than the training data can support. A more parsimonious alternative interacts the scores with the indicators $\mathbf g_j\in\{0,1\}^9$ for the nine instruction families instead of the 25 types, replacing $\widehat{\mathbf f}_i^{\mathsf T}B\mathbf x_j$ with $\widehat{\mathbf f}_i^{\mathsf T}B_G\mathbf g_j$ for $B_G\in\mathbb R^{d\times 9}$, while keeping the type indicators as main effects. We estimate all three supplementary specifications with the same cross-validation design, penalty selection, and outer folds as the main models; these are extensions to, not replacements for, the three main models. Their results are reported in Appendix~\ref{app:supplementary}.
+
+\section{Penalized Logistic Regression}
+\label{app:ridge}
+
+\subsection{Predictor redundancy}
+
+When each instruction in a prompt belongs to a distinct type, $\sum_{t=1}^T x_{jt}=m_j$. In that case,
+\[
+\sum_{t=1}^T x_{jt}=1+q_{j1}+2q_{j2},
+\]
+implying an exact linear dependence among the instruction indicators, count indicators, and intercept. If types repeat within prompts, the equality need not hold, but the predictors may still be correlated. Interactions and their constituent main effects may introduce further dependencies. The rank and correlation structure of the prompt-level design should therefore be examined before estimation. A positive ridge penalty stabilizes estimation even in the presence of redundant penalized predictors; in that case, their individual coefficients should not be interpreted as uniquely identified by the likelihood.
+
+In our data, 17 prompts contain two instructions of the same type: 7 prompts with two instructions contain only one distinct type, and 10 prompts with three instructions contain two. The identity above therefore fails, and the prompt-level design consisting of the intercept, the 25 type indicators, and the two count indicators has full column rank (28). The count indicators are nonetheless highly correlated with the number of distinct types, so their separate coefficients are weakly identified.
+
+\subsection{Objective and numerical optimization}
+
+For training cells $\mathcal O_k$, the logistic log likelihood is
+\[
+\ell(\alpha,\boldsymbol\theta)=
+\sum_{(i,j)\in\mathcal O_k}
+[Y_{ij}\zeta_{ij}-\log(1+\exp(\zeta_{ij}))],
+\qquad
+\zeta_{ij}=\alpha+\mathbf w_{ij}^{\mathsf T}\boldsymbol\theta.
+\]
+The ridge objective is defined in Equation~\eqref{eq:ridge}. Let $W$ be the design matrix including an intercept, $\mathbf b=(\alpha,\boldsymbol\theta^{\mathsf T})^{\mathsf T}$, $D=\operatorname{diag}(0,1,\ldots,1)$, and $V=\operatorname{diag}(p_l(1-p_l))$, where $l$ indexes the training cells. The gradient and Hessian are
+\[
+\nabla_{\mathbf b}\mathcal L_\lambda
+=\frac{W^{\mathsf T}(\mathbf p-\mathbf y)}{M_k}+\lambda D\mathbf b,
+\qquad
+\nabla^2_{\mathbf b}\mathcal L_\lambda
+=\frac{W^{\mathsf T}VW}{M_k}+\lambda D.
+\]
+The additional term $\lambda D$ improves conditioning in the penalized directions. A second-order approximation at iteration $s$ yields the penalized weighted least-squares problem
+\[
+\min_{\mathbf b}\;
+\frac1{2M_k}(\mathbf z-W\mathbf b)^{\mathsf T}V(\mathbf z-W\mathbf b)
++\frac\lambda2\mathbf b^{\mathsf T}D\mathbf b,
+\]
+where $\mathbf z=W\mathbf b^{(s)}+V^{-1}(\mathbf y-\mathbf p)$ and the fitted probabilities and weights are evaluated at $\mathbf b^{(s)}$. Setting the gradient of this approximation to zero gives
+\[
+(W^{\mathsf T}VW+M_k\lambda D)\mathbf b=W^{\mathsf T}V\mathbf z.
+\]
+Rather than solving these equations directly, the penalized models are estimated by coordinate descent along a regularization path \parencite{friedman2010regularization}.
+
+The $L_2$ norm is invariant to orthogonal transformations of a coefficient block with common scaling, whereas the $L_1$ norm is not. Individually standardizing factor and interaction columns may alter this invariance. The choice of ridge is motivated primarily by predictive stability rather than exact invariance or variable selection.
+
+\section{Cross-Validation and Penalty Selection}
+\label{app:cv}
+
+Let $\mathcal J_{\mathrm{tr}}^{(k)}$ be the training prompts in outer fold $k$. The smoothed historical success rate is
+\[
+\widetilde r_i^{(-k)}
+=\frac{\sum_{j\in\mathcal J_{\mathrm{tr}}^{(k)}}Y_{ij}+0.5}
+{|\mathcal J_{\mathrm{tr}}^{(k)}|+1}.
+\]
+Smoothing prevents the logit transformation in M1 from becoming undefined at zero or one.
+
+Within each outer training set, we compare candidate dimensions $d\in\{1,\ldots,6\}$ using 1,000 Gibbs iterations, discarding the first 400 and retaining every tenth subsequent draw, and apply the same tolerance of 0.002. The selected model is refitted with two chains of 2,000 iterations, discarding the first 700 and retaining every tenth subsequent draw (130 draws per chain). Both runs use the rescaling step. Unlike the full-data model, however, the fold fits align their retained draws by rotation only, without centering; this does not affect the fitted probabilities, but it leaves the slow drift in the location of the latent space in the posterior mean scores (Appendix~\ref{app:supplementary}).
+
+Let $\mathcal I_{k,r}$ denote the validation prompts in inner fold $r$ and $\widehat p_{ij}^{(-k,-r)}(\lambda)$ the predicted probability from the corresponding inner logistic regression for a given specification. The selected penalty is
+\begin{align*}
+\widehat\lambda_k
+&=\operatorname*{arg\,min}_{\lambda\in\mathcal G_k}L_k^{\mathrm{inner}}(\lambda),\\
+L_k^{\mathrm{inner}}(\lambda)
+&=-\frac{1}{N|\mathcal J_{\mathrm{tr}}^{(k)}|}
+\sum_{r=1}^4\sum_{j\in\mathcal I_{k,r}}\sum_{i=1}^N
+\big[Y_{ij}\log\widehat p_{ij}^{(-k,-r)}(\lambda)\\
+&\hspace{3em}+(1-Y_{ij})\log(1-\widehat p_{ij}^{(-k,-r)}(\lambda))\big],
+\end{align*}
+where $\mathcal G_k$ is the set of candidate penalties. The outer-training first-stage estimates are held fixed during inner tuning; the same qualification applies to historical rates if calculated from the entire outer training set. In a fully nested procedure, both representations would be re-estimated without the inner validation prompts. Recomputing historical rates is relatively inexpensive, whereas repeating Bayesian dimension selection and estimation is more computationally demanding. The outer test prompts remain excluded from all fitting and tuning.
+
+\section{Predictive Evaluation and Model Selection}
+\label{app:evaluation}
+
+\subsection{Probability scoring rules}
+
+We use the following scoring rules on the pooled outer-test predictions:
+\begin{align*}
+\mathrm{LogLoss}
+&=-\frac1{NJ}\sum_{i=1}^N\sum_{j=1}^J
+[Y_{ij}\log\widehat p_{ij}+(1-Y_{ij})\log(1-\widehat p_{ij})],\\
+\mathrm{Brier}
+&=\frac1{NJ}\sum_{i=1}^N\sum_{j=1}^J(Y_{ij}-\widehat p_{ij})^2.
+\end{align*}
+Lower values indicate better probability predictions.
+
+\subsection{Historical instruction-type benchmark}
+
+As a supplementary task-specific benchmark, let $n_t^{(-k)}$ be the number of training prompts containing instruction type $t$ in outer fold $k$, and $s_{it}^{(-k)}$ the number of those prompts passed by LLM $i$. Define
+\[
+\widetilde r_{it}^{(-k)}=
+\frac{s_{it}^{(-k)}+\kappa\widetilde r_i^{(-k)}}
+{n_t^{(-k)}+\kappa},
+\]
+where $\kappa=10$ is a pragmatic shrinkage parameter. For a test prompt $j$ in fold $k$, rank the LLMs by
+\[
+h_{ij}=\frac{\sum_{t=1}^T x_{jt}\widetilde r_{it}^{(-k)}}
+{\sum_{t=1}^T x_{jt}}.
+\]
+If no instruction type is represented, use the overall historical rate. This score averages historical prompt-level success across relevant instruction types; it is not necessarily a calibrated probability of satisfying all instructions. We use it for model-selection comparisons rather than probability scoring. All quantities are computed without using outer-test outcomes.
+
+\subsection{Realized success and paired bootstrap}
+
+For any two selection rules $\pi$ and $\pi_0$, define the prompt-level difference $D_j=Y_{\pi(j),j}-Y_{\pi_0(j),j}$ and estimate
+\[
+\widehat\Delta=\widehat S_\pi-\widehat S_{\pi_0}
+=\frac1J\sum_{j=1}^J D_j.
+\]
+For 2,000 paired bootstrap samples, draw $J$ prompt indices $j_1^{(b)},\ldots,j_J^{(b)}$ with replacement and calculate
+\[
+\widehat\Delta^{(b)}=\frac1J\sum_{\ell=1}^J D_{j_\ell^{(b)}}.
+\]
+We use the 2.5th and 97.5th percentiles of these replicates as approximate 95\% intervals. Because cross-validation training sets overlap and neither estimation stage is repeated in the bootstrap, the intervals characterize variation across held-out prompts conditional on the fitted selection rules, not the full uncertainty of the learning procedure.
+
+An infeasible oracle would select a passing LLM whenever one exists, yielding
+\[
+\widehat S_{\mathrm{oracle}}=\frac1J\sum_{j=1}^J\max_{1\leq i\leq N}Y_{ij}.
+\]
+This is an upper bound on realized strict success in the benchmark, not a deployable prediction rule.
+
+\subsection{Restricted candidate pools}
+
+Let $\mathcal P_k\subseteq\{1,\ldots,N\}$ be the set of LLMs available when selecting for the test prompts of outer fold $k$. Within the pool, a rule with scores $s_{ij}$ selects
+\[
+\pi^{\mathcal P}(j)=\operatorname*{arg\,max}_{i\in\mathcal P_{k(j)}}s_{ij},
+\]
+with ties again resolved by overall historical success rates. The scores are the out-of-sample probabilities $\widehat p_{ij}^{(m)}$ for M1--M3, the historical instruction-type scores $h_{ij}$, and the overall historical rates $\widetilde r_i^{(-k)}$ for the primary benchmark, which therefore selects the pool member with the highest historical success rate. The oracle selects a passing pool member whenever one exists, $\max_{i\in\mathcal P_{k(j)}}Y_{ij}$.
+
+For random pools of size $s\in\{5,10,20\}$, we draw $R=400$ subsets of $s$ distinct LLMs uniformly at random, and use the same subset for every prompt and fold. For each prompt and rule we average the realized outcome over the $R$ pools,
+\[
+\bar Y_{\pi,j}=\frac1R\sum_{r=1}^R Y_{\pi^{\mathcal P_r}(j),j},
+\]
+and report $\widehat S_\pi=J^{-1}\sum_j\bar Y_{\pi,j}$. For the pools that exclude the top $K$ LLMs, $\mathcal P_k$ removes the $K$ LLMs with the highest $\widetilde r_i^{(-k)}$ in each outer training fold, so the pool may differ slightly across folds. The paired bootstrap of the previous subsection is applied to the prompt-level differences $D_j=\bar Y_{\pi,j}-\bar Y_{\pi_0,j}$. The resulting intervals are conditional on the drawn pools as well as on the fitted selection rules.
+
+For the breakdown by task, let $\mathcal J_t$ be the prompts containing at least one instruction in family $t$, or the prompts with a given number of instructions. We compute $\widehat\Delta$ over $\mathcal J_t$ only and resample prompts within $\mathcal J_t$ for the intervals. Because a prompt can contain several families, the family groups overlap and their gains are not independent effects.
+
+\section{Supplementary Results}
+\label{app:supplementary}
+
+\subsection{Descriptive statistics}
+
+Figures~\ref{fig:supp-descriptive}--\ref{fig:supp-types} show the distribution of LLM success rates, the composition of the prompts, the 20 strongest LLMs, and success rates by instruction type.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{model_success_distribution.pdf}
+  \caption{Aggregate success rates of the 122 LLMs}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{instruction_count_frequency.pdf}
+  \caption{Prompts by number of instructions}
+\end{subfigure}
+\caption{Distribution of LLM success rates and of the number of instructions per prompt. In panel A, the dashed line marks the mean success rate over all model--prompt pairs.}
+\label{fig:supp-descriptive}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{instruction_family_frequency.pdf}
+  \caption{Prompts by instruction family}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{top_20_models.pdf}
+  \caption{The 20 LLMs with the highest success rates}
+\end{subfigure}
+\caption{Number of prompts containing each instruction family, and the aggregate success rates of the 20 strongest LLMs.}
+\label{fig:supp-families}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{success_by_instruction_type.pdf}
+\caption{Pooled strict success rates of the prompts containing each of the 25 instruction types.}
+\label{fig:supp-types}
+\end{figure}
+
+\subsection{Measurement model}
+
+Table~\ref{tab:convergence} summarizes the convergence diagnostics of the full-data model by group of quantities. The log likelihood and the fitted probabilities do not depend on the alignment of the latent space, and the intercepts depend only on its location, which the centering removes. The loadings and scores are summarized after centering and Procrustes alignment.
+
+\begin{table}[H]
+\centering
+\caption{Convergence diagnostics for the full-data model}
+\label{tab:convergence}
+\begin{adjustbox}{max width=\textwidth}
+\begin{threeparttable}
+\begin{tabular}{lrcccrrrc}
+\toprule
+& & \multicolumn{3}{c}{$\widehat R$} & \multicolumn{3}{c}{ESS} & Max.\ relative \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}
+Quantity & $n$ & Median & Max. & $\#\geq1.01$ & Median bulk & Min.\ bulk & Min.\ tail & MCSE \\
+\midrule
+Log likelihood & 1 & 1.004 & 1.004 & 0 & 522 & 522 & 955 & 0.04 \\
+Fitted probabilities & 9 & 1.006 & 1.019 & 4 & 369 & 263 & 555 & 0.06 \\
+Intercepts & 534 & 1.002 & 1.021 & 24 & 856 & 298 & 605 & 0.06 \\
+Loadings & 3,204 & 1.004 & 1.033 & 293 & 728 & 138 & 231 & 0.09 \\
+Scores & 732 & 1.010 & 1.094 & 350 & 334 & 33 & 81 & 0.19 \\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}
+\footnotesize
+\item \textit{Note:} Four chains with 400 retained draws each ($d=6$). The relative MCSE is the Monte Carlo standard error of the posterior mean divided by the posterior standard deviation.
+\end{tablenotes}
+\end{threeparttable}
+\end{adjustbox}
+\end{table}
+
+The log likelihood of the four chains settles within the burn-in period and the chains overlap thereafter (Figure~\ref{fig:supp-trace}). Figures~\ref{fig:supp-worst-traces} and~\ref{fig:supp-rank} show the trace and rank plots of the worst-mixing quantity in each group, and Figure~\ref{fig:supp-profiles} places the LLMs on the first two rotated dimensions.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{probit_trace.pdf}
+\caption{Observed-response log likelihood across Gibbs iterations for the four chains of the full-data model. The dashed line marks the end of the burn-in period.}
+\label{fig:supp-trace}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{diagnostic_traces.pdf}
+\caption{Retained draws of the parameter with the largest $\widehat R$ in each group of the full-data model, by chain.}
+\label{fig:supp-worst-traces}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{diagnostic_rank_plots.pdf}
+\caption{Rank plots for the parameters in Figure~\ref{fig:supp-worst-traces}. Each histogram shows the ranks of one chain's draws within the pooled draws; roughly uniform histograms indicate that the chains explore the same distribution.}
+\label{fig:supp-rank}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{latent_profiles_varimax.pdf}
+\caption{Posterior mean scores of the 122 LLMs on the first two varimax-rotated dimensions, colored by aggregate success rate.}
+\label{fig:supp-profiles}
+\end{figure}
+
+\subsection{Cross-validation and prediction}
+
+Table~\ref{tab:cv-folds} reports the dimension selected in each outer fold and the diagnostics of the corresponding two-chain fits. The quantities that do not depend on the alignment mix adequately: the maximum $\widehat R$ is at most 1.026 for the log likelihood and at most 1.092 for the tracked fitted probabilities. The scores and intercepts mix much more slowly, with median $\widehat R$ values between 1.04 and 1.09 and median bulk ESS values for the scores between 19 and 32. Because the fold fits align draws by rotation only, the slow drift in the location of the latent space remains in these summaries. The posterior mean scores used as predictors within the folds are therefore estimated less precisely than those of the full-data model; longer or additional chains and centering the draws would improve them.
+
+\begin{table}[H]
+\centering
+\caption{Selected dimensions and convergence diagnostics within the outer folds}
+\label{tab:cv-folds}
+\begin{adjustbox}{max width=\textwidth}
+\begin{threeparttable}
+\begin{tabular}{cccccccc}
+\toprule
+& & Log likelihood & Fitted prob. & Intercepts & \multicolumn{3}{c}{Scores} \\
+\cmidrule(lr){6-8}
+Fold & $\widehat d_k$ & max.\ $\widehat R$ & max.\ $\widehat R$ & median $\widehat R$ & median $\widehat R$ & max.\ $\widehat R$ & median bulk ESS \\
+\midrule
+1 & 3 & 1.026 & 1.044 & 1.054 & 1.092 & 1.515 & 19 \\
+2 & 5 & 1.001 & 1.092 & 1.047 & 1.061 & 1.398 & 30 \\
+3 & 5 & 1.012 & 1.061 & 1.043 & 1.060 & 1.462 & 32 \\
+4 & 5 & 1.010 & 1.039 & 1.052 & 1.063 & 1.405 & 28 \\
+5 & 5 & 1.017 & 1.052 & 1.046 & 1.068 & 1.412 & 28 \\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}
+\footnotesize
+\item \textit{Note:} Each fold is fitted with two chains of 2,000 iterations, retaining 130 draws per chain. Fitted probabilities are the nine tracked model--prompt pairs of the fold's training matrix.
+\end{tablenotes}
+\end{threeparttable}
+\end{adjustbox}
+\end{table}
+
+Table~\ref{tab:extensions} compares the main and supplementary specifications. The supplementary specifications use the same outer folds, probit fits, and penalty-selection procedure as the main models.
+
+\begin{table}[H]
+\centering
+\caption{Main and supplementary prediction specifications}
+\label{tab:extensions}
+\begin{adjustbox}{max width=\textwidth}
+\begin{threeparttable}
+\begin{tabular}{lcccc}
+\toprule
+& & & \multicolumn{2}{c}{Selection among all LLMs} \\
+\cmidrule(lr){4-5}
+Specification & Log loss & Brier score & Success (\%) & LLMs selected \\
+\midrule
+M1: Historical success rate & 0.440 & 0.141 & 97.0 & 1 \\
+M2: Latent scores & 0.442 & 0.141 & 97.0 & 1 \\
+M3: Latent scores $\times$ instruction types & 0.401 & 0.125 & 96.1 & 7 \\
+\addlinespace
+M2 + historical success rate & 0.441 & 0.141 & 97.0 & 1 \\
+M3 + latent scores $\times$ instruction count & 0.401 & 0.125 & 96.3 & 7 \\
+Latent scores $\times$ instruction families & 0.410 & 0.129 & 97.0 & 4 \\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}
+\footnotesize
+\item \textit{Note:} Out-of-sample log loss and Brier score pooled over the five outer folds, and the realized success rate and number of distinct LLMs selected when each specification chooses among all 122 LLMs. The best overall LLM passes 97.0\% of the prompts.
+\end{tablenotes}
+\end{threeparttable}
+\end{adjustbox}
+\end{table}
+
+Figure~\ref{fig:supp-extensions} plots the losses in Table~\ref{tab:extensions}, and Figure~\ref{fig:supp-routing} shows the gains of each rule when selecting among all LLMs.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{extensions_prediction_performance.pdf}
+\caption{Out-of-fold log loss and Brier score of the historical success rate, the three main specifications, and the three supplementary specifications.}
+\label{fig:supp-extensions}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{routing_gain.pdf}
+\caption{Gains in realized success over the best overall LLM when selecting among all 122 LLMs, with 95\% paired bootstrap intervals.}
+\label{fig:supp-routing}
+\end{figure}
+
+\subsection{Selection within candidate pools by task}
+
+Table~\ref{tab:pool-groups} reports the gains of the historical instruction-type benchmark and M3 by instruction family and by number of instructions for three of the candidate pools; Figure~\ref{fig:pools-family} shows the family results for all six pools.
+
+\begin{table}[H]
+\centering
+\caption{Gains over the best LLM in the pool by instruction family and number of instructions}
+\label{tab:pool-groups}
+\begin{adjustbox}{max width=\textwidth}
+\begin{threeparttable}
+\begin{tabular}{lrccccc}
+\toprule
+& & Best LLM & Oracle & \multicolumn{2}{c}{Gain over best LLM in pool} & M3 $-$ historical \\
+\cmidrule(lr){5-6}
+Prompt group & $n$ & in pool (\%) & gain & Historical by type & M3 & by type \\
+\midrule
+\multicolumn{7}{l}{\textit{Random pools of 5 LLMs}} \\
+Change case & 84 & 61.7 & 17.3 & 7.8 [6.3, 9.2] & 7.6 [5.8, 9.3] & $-$0.2 [$-$1.0, 0.5] \\
+Combination & 60 & 84.0 & 11.6 & 3.0 [1.9, 4.3] & 3.4 [2.2, 4.8] & 0.4 [$-$0.2, 1.1] \\
+Detectable content & 52 & 87.5 & 6.8 & 2.1 [1.1, 3.2] & 1.9 [0.6, 3.4] & $-$0.1 [$-$0.9, 0.5] \\
+Detectable format & 152 & 88.7 & 8.1 & 1.7 [1.2, 2.3] & 1.8 [1.1, 2.5] & 0.1 [$-$0.3, 0.5] \\
+Keywords & 143 & 83.5 & 9.6 & 1.9 [1.4, 2.5] & 2.1 [1.3, 2.8] & 0.2 [$-$0.3, 0.6] \\
+Language & 31 & 77.9 & 15.8 & 8.0 [5.5, 10.7] & 7.7 [4.8, 10.9] & $-$0.3 [$-$1.3, 0.7] \\
+Length constraints & 131 & 79.4 & 12.6 & 2.9 [2.3, 3.5] & 3.3 [2.5, 4.0] & 0.4 [$-$0.1, 0.9] \\
+Punctuation & 64 & 85.2 & 9.9 & 3.3 [2.2, 4.5] & 3.4 [2.1, 4.8] & 0.1 [$-$0.5, 0.6] \\
+Start/end & 66 & 91.1 & 5.9 & 0.5 [$-$0.1, 1.1] & 0.2 [$-$0.7, 1.2] & $-$0.2 [$-$1.0, 0.5] \\
+1 instruction & 305 & 89.7 & 6.9 & 2.4 [1.9, 3.0] & 2.3 [1.7, 3.0] & $-$0.1 [$-$0.3, 0.2] \\
+2 instructions & 176 & 79.0 & 12.8 & 3.2 [2.5, 3.9] & 3.2 [2.3, 4.1] & 0.0 [$-$0.4, 0.4] \\
+3 instructions & 53 & 72.2 & 14.1 & 3.5 [2.5, 4.5] & 4.4 [3.0, 5.8] & 0.8 [$-$0.2, 1.9] \\
+\addlinespace
+\multicolumn{7}{l}{\textit{Random pools of 20 LLMs}} \\
+Change case & 84 & 80.4 & 17.9 & 3.1 [1.7, 4.7] & 1.5 [0.0, 3.0] & $-$1.6 [$-$3.4, 0.2] \\
+Combination & 60 & 88.9 & 10.8 & 2.6 [0.8, 4.4] & 2.8 [0.6, 5.0] & 0.2 [$-$1.5, 1.9] \\
+Detectable content & 52 & 93.5 & 6.1 & 0.8 [0.1, 1.5] & $-$0.2 [$-$1.9, 1.0] & $-$1.0 [$-$2.8, 0.5] \\
+Detectable format & 152 & 93.2 & 6.5 & 1.2 [0.6, 1.7] & 0.5 [$-$0.7, 1.7] & $-$0.6 [$-$1.8, 0.5] \\
+Keywords & 143 & 91.3 & 7.8 & 1.4 [0.8, 2.0] & 1.3 [0.4, 2.2] & $-$0.1 [$-$1.0, 0.8] \\
+Language & 31 & 96.2 & 3.8 & 1.0 [0.1, 1.8] & 0.4 [$-$0.7, 1.3] & $-$0.6 [$-$1.1, $-$0.2] \\
+Length constraints & 131 & 87.3 & 11.8 & 2.3 [1.5, 3.1] & 3.3 [2.0, 4.7] & 1.0 [$-$0.3, 2.2] \\
+Punctuation & 64 & 90.8 & 8.3 & 1.9 [0.6, 3.3] & 2.2 [0.2, 4.3] & 0.3 [$-$1.0, 1.7] \\
+Start/end & 66 & 93.0 & 6.5 & $-$0.5 [$-$1.5, 0.3] & 0.4 [$-$1.8, 2.5] & 0.9 [$-$0.9, 2.9] \\
+1 instruction & 305 & 94.8 & 4.9 & 1.2 [0.8, 1.7] & 0.9 [0.3, 1.4] & $-$0.4 [$-$0.9, 0.2] \\
+2 instructions & 176 & 86.8 & 12.4 & 2.3 [1.5, 3.2] & 2.2 [0.8, 3.5] & 0.0 [$-$1.2, 1.1] \\
+3 instructions & 53 & 85.0 & 13.2 & 0.9 [$-$0.3, 1.9] & 1.6 [$-$0.4, 3.9] & 0.8 [$-$1.6, 3.2] \\
+\addlinespace
+\multicolumn{7}{l}{\textit{Excluding the top 30 LLMs}} \\
+Change case & 84 & 56.0 & 44.0 & 23.8 [11.9, 35.7] & 20.2 [8.3, 32.1] & $-$3.6 [$-$11.9, 3.6] \\
+Combination & 60 & 75.0 & 25.0 & 15.0 [3.3, 26.7] & 13.3 [1.7, 25.0] & $-$1.7 [$-$8.3, 3.3] \\
+Detectable content & 52 & 86.5 & 13.5 & 5.8 [$-$1.9, 15.4] & 3.8 [$-$3.8, 11.5] & $-$1.9 [$-$9.6, 3.8] \\
+Detectable format & 152 & 82.2 & 17.8 & 10.5 [5.3, 16.4] & 7.9 [3.3, 13.2] & $-$2.6 [$-$5.9, 0.0] \\
+Keywords & 143 & 73.4 & 25.2 & 14.7 [9.1, 20.3] & 12.6 [6.3, 18.9] & $-$2.1 [$-$7.0, 2.1] \\
+Language & 31 & 67.7 & 32.3 & 29.0 [12.9, 45.2] & 25.8 [12.9, 41.9] & $-$3.2 [$-$12.9, 6.5] \\
+Length constraints & 131 & 71.0 & 28.2 & 13.7 [5.3, 22.1] & 9.9 [1.5, 18.3] & $-$3.8 [$-$9.9, 1.5] \\
+Punctuation & 64 & 71.9 & 26.6 & 21.9 [10.9, 32.8] & 15.6 [4.7, 26.6] & $-$6.2 [$-$15.6, 1.6] \\
+Start/end & 66 & 86.4 & 13.6 & 6.1 [0.0, 13.6] & 1.5 [$-$6.1, 9.1] & $-$4.5 [$-$12.1, 3.0] \\
+1 instruction & 305 & 88.2 & 11.5 & 5.9 [2.3, 9.5] & 7.5 [4.6, 10.8] & 1.6 [$-$0.7, 3.9] \\
+2 instructions & 176 & 72.2 & 27.8 & 16.5 [9.7, 23.9] & 9.1 [2.3, 16.5] & $-$7.4 [$-$11.9, $-$3.4] \\
+3 instructions & 53 & 49.1 & 49.1 & 24.5 [11.3, 37.7] & 24.5 [11.3, 37.7] & 0.0 [$-$11.3, 11.3] \\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}
+\footnotesize
+\item \textit{Note:} Gains in percentage points with 95\% paired bootstrap intervals that resample prompts within each group. A prompt counts toward every family it contains, so the family groups overlap. The oracle gain is the success rate of selecting a passing pool member whenever one exists, minus that of the best LLM in the pool.
+\end{tablenotes}
+\end{threeparttable}
+\end{adjustbox}
+\end{table}
