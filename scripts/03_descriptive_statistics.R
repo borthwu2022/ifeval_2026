@@ -24,7 +24,7 @@ locate_script <- function(name) {
   if (!length(found)) stop("Cannot find ", name, "; keep the scripts together in one folder.")
   found[1]
 }
-source(locate_script("01_irt_measurement.R"), local = TRUE)
+source(locate_script("01_irt_model.R"), local = TRUE)
 
 
 # ---- Main analysis ----------------------------------------------------------
